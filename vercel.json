@@ -12,7 +12,7 @@
   ],
   "rewrites": [
     {
-      "source": "/(compte|resilier|mentions|gestion)",
+      "source": "/(compte|resilier|retractation|mentions|gestion)",
       "destination": "/index.html"
     }
   ],

@@ -1,7 +1,7 @@
 'use strict';
 {
 // Quelle page afficher ? Lu avant l'affichage pour éviter un clignotement.
-const page = { '/compte': 'compte', '/resilier': 'resilier', '/mentions': 'mentions', '/gestion': 'gestion' }[location.pathname.replace(/\/$/, '')];
+const page = { '/compte': 'compte', '/resilier': 'resilier', '/retractation': 'retractation', '/mentions': 'mentions', '/gestion': 'gestion' }[location.pathname.replace(/\/$/, '')];
 if (page) document.documentElement.dataset.page = page;
 
 const $ = (i) => document.getElementById(i);
@@ -34,6 +34,47 @@ const bouge = () => !matchMedia('(prefers-reduced-motion: reduce)').matches;
 // Le message « Enregistré » arrive avec un petit rebond, une erreur avec un tremblement.
 const signaler = (m, erreur) => { if (m.textContent && bouge()) m.animate(erreur ? [0, -7, 7, -4, 0].map((x) => ({ transform: `translateX(${x}px)` })) : [{ transform: 'scale(.85)', opacity: 0 }, { transform: 'scale(1.05)', opacity: 1 }, { transform: 'none' }], 380); };
 
+// Photos à faire glisser du doigt, avec flèches et points dès qu'il y en a plusieurs.
+function defiler(zone, liste) {
+  const ul = el('ul', {}, ...liste.map((src, i) => el('li', {}, el('img', { src, alt: `Bouquet de saison, photo ${i + 1}`, loading: i ? 'lazy' : 'eager' }))));
+  const d = el('div', { className: 'defile' }, ul); zone.replaceChildren(d);
+  if (liste.length < 2) return;
+  ul.tabIndex = 0; ul.setAttribute('aria-label', 'Photos du bouquet');
+  const ou = () => Math.round(ul.scrollLeft / ul.clientWidth), aller = (i) => ul.scrollTo({ left: ((i + liste.length) % liste.length) * ul.clientWidth, behavior: bouge() ? 'smooth' : 'instant' });
+  const bt = (c, t, l, f) => { const b = el('button', { type: 'button', className: c, textContent: t, onclick: f }); b.setAttribute('aria-label', l); return b; };
+  const pts = el('div', { className: 'pts' }, ...liste.map((_, i) => bt('', '', `Photo ${i + 1}`, () => aller(i))));
+  const maj = () => [...pts.children].forEach((b, i) => (i === ou() ? b.setAttribute('aria-current', 'true') : b.removeAttribute('aria-current')));
+  d.append(bt('fl g', '‹', 'Photo précédente', () => aller(ou() - 1)), bt('fl d', '›', 'Photo suivante', () => aller(ou() + 1))); zone.append(pts);
+  ul.onscroll = maj; ul.onkeydown = (e) => { const p = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (p) { e.preventDefault(); aller(ou() + p); } }; maj();
+}
+
+async function declarer(route, dit) {
+  let d;
+  const etape = (n) => { $('f1').hidden = n !== 1; $('recap').hidden = n !== 2; };
+  $('f1').onsubmit = (e) => { e.preventDefault(); d = champs($('f1')); $('recap-texte').textContent = `${d.nom}\n${d.email}\nAbonnement ${d.numero}`; $('m-resil').textContent = ''; etape(2); $('notifier').focus(); };
+  $('modifier').onclick = () => etape(1);
+  $('notifier').onclick = async () => {
+    const m = $('m-resil'); $('notifier').disabled = true; m.className = 'msg lead'; m.textContent = 'Un instant…';
+    try {
+      const r = await api(route, d); etape(3);
+      m.textContent = `${dit(r)}\n${d.nom}, ${d.email}, abonnement ${d.numero}.\n` + (r.accuse ? "L'accusé de réception arrive par e-mail." : "L'e-mail de confirmation n'a pas pu partir : faites une capture de cet écran et gardez-la comme preuve.");
+    } catch (x) { m.className = 'msg lead err'; m.textContent = x.message; }
+    $('notifier').disabled = false;
+  };
+}
+// Données structurées pour Google, écrites à partir de ce que la page affiche vraiment.
+function donnees(contenu, photos) {
+  const o = location.origin, t = (k) => document.querySelector(`[data-t=${k}]`)?.textContent.trim(), img = ['bouquet1', 'bouquet2', 'bouquet3', 'bouquet4'].filter((k) => photos[k]).map((k) => o + photo(k, photos[k]));
+  const boutique = { '@type': 'Florist', '@id': o + '/#boutique', name: 'Atelier Pampa', url: o + '/', description: document.querySelector('meta[name=description]').content, telephone: '+33648201904', email: 'bonjour@atelier-pampa-fleuriste.fr',
+    address: { '@type': 'PostalAddress', streetAddress: '18 rue du Sable', postalCode: '44118', addressLocality: 'La Chevrolière', addressCountry: 'FR' },
+    areaServed: { '@type': 'GeoCircle', geoMidpoint: { '@type': 'GeoCoordinates', latitude: 47.0917, longitude: -1.6103 }, geoRadius: 15000 }, sameAs: ['https://www.instagram.com/_atelier_pampa_/'], ...(img.length && { image: img }) };
+  const p = t('prix').replace(/\s/g, '').match(/(\d+)(?:[.,](\d{1,2}))?€/), g = [boutique, { '@type': 'WebSite', '@id': o + '/#site', url: o + '/', name: 'Atelier Pampa', inLanguage: 'fr-FR', publisher: { '@id': o + '/#boutique' } }];
+  if (p) g.push({ '@type': 'Product', name: t('abo_titre'), description: t('abo'), category: 'Abonnement de fleurs', brand: { '@type': 'Brand', name: 'Atelier Pampa' }, ...(img.length && { image: img }),
+    offers: { '@type': 'Offer', price: `${p[1]}.${(p[2] || '').padEnd(2, '0')}`, priceCurrency: 'EUR', availability: 'https://schema.org/InStock', url: o + '/#abonnements', seller: { '@id': o + '/#boutique' } } });
+  document.getElementById('ld')?.remove();
+  document.head.append(el('script', { id: 'ld', type: 'application/ld+json', textContent: JSON.stringify({ '@context': 'https://schema.org', '@graph': g }) }));
+}
+
 const PAGES = {
 
 /* ======== accueil ======== */
@@ -54,11 +95,16 @@ formulaire($('f-demande'), $('m-demande'), async (d) => {
   $('f-demande').reset(); choisir();
 });
 
+donnees({}, {});
 try {
   const { contenu, photos, insta } = await api('site');
   for (const e of document.querySelectorAll('[data-t]')) if (contenu[e.dataset.t]) e.textContent = contenu[e.dataset.t];
+  donnees(contenu, photos);
   if (photos.logo) for (const e of document.querySelectorAll('.logo')) e.style.backgroundImage = `url("${photo('logo', photos.logo)}")`;
   if (photos.atelier) { $('atelier').hidden = false; $('atelier').replaceChildren(el('img', { src: photo('atelier', photos.atelier), alt: "Laurianne à l'atelier" })); }
+
+  const bq = [1, 2, 3, 4].map((i) => 'bouquet' + i).filter((k) => photos[k]);
+  if (bq.length) defiler($('ph-bouquet'), bq.map((k) => photo(k, photos[k])));
 
   const n = new Date(), auj = [n.getFullYear(), n.getMonth() + 1, n.getDate()].map((x) => String(x).padStart(2, '0')).join('-');
   const m = (contenu.marches || []).filter((x) => !x.date || x.date >= auj).sort((a, b) => (a.date || '').localeCompare(b.date || ''));
@@ -128,18 +174,11 @@ if (/^[\w-]{40,}$/.test(jeton)) {
 await charger();
 },
 
-/* ======== resilier ======== */
-resilier: async () => {
-let d;
-const etape = (n) => { $('f1').hidden = n !== 1; $('f1').style.display = n === 1 ? 'grid' : 'none'; $('recap').hidden = n !== 2; };
-$('f1').onsubmit = (e) => { e.preventDefault(); d = champs($('f1')); $('recap-texte').textContent = `${d.nom}\n${d.email}\nAbonnement ${d.numero}`; $('m-resil').textContent = ''; etape(2); };
-$('modifier').onclick = () => etape(1);
-$('notifier').onclick = async () => {
-  $('notifier').disabled = true; $('m-resil').className = 'msg lead'; $('m-resil').textContent = 'Un instant…';
-  try { await api('resiliation', d); etape(3); $('m-resil').textContent = 'Votre résiliation est bien enregistrée. La confirmation arrive par e-mail.'; }
-  catch (x) { $('m-resil').className = 'msg lead err'; $('m-resil').textContent = x.message; }
-  $('notifier').disabled = false;
-};
+/* ======== resilier et retractation : même parcours en deux étapes ======== */
+resilier: () => declarer('resiliation', () => 'Votre résiliation est bien enregistrée.'),
+retractation: async () => {
+  declarer('retractation', (r) => `Votre rétractation est bien enregistrée, le ${r.quand}.`);
+  try { const t = (await api('site')).contenu.retract; if (t) document.querySelector('[data-t=retract]').textContent = t; } catch { /* texte d'origine */ }
 },
 
 /* ======== mentions ======== */
@@ -156,8 +195,10 @@ gestion: async () => {
 let D, S, D0 = {};
 const TEXTES = [['accroche', "Phrase d'accueil"], ['moi_titre', 'Titre de présentation'], ['moi', 'Présentation', 1], ['abo_titre', 'Titre du bouquet'], ['abo', 'Description du bouquet', 1],
   ['prix', 'Prix du bouquet'], ['livr_zone', 'Zone'], ['livr_prix', 'Frais'], ['livr_date', 'Date', 1], ['livr_absent', 'En cas d\'absence', 1], ['f1', 'Petit mot pour 3 mois'], ['f2', 'Petit mot pour 6 mois'], ['f3', 'Petit mot pour 12 mois'],
-  ['legal', 'Statut, SIRET, TVA', 1], ['directrice', 'Directrice de la publication'], ['hebergeur', 'Hébergeur', 1], ['mediateur', 'Médiateur', 1], ['donnees', 'Données personnelles', 1], ['conditions', 'Conditions des abonnements', 1]];
-const PHOTOS = [['logo', 'Remplacer le logo'], ['atelier', "Laurianne à l'atelier"], ...[1, 2, 3, 4, 5].map((i) => ['photo' + i, i === 1 ? 'Instagram 1 (en grand)' : 'Instagram ' + i])];
+  ['legal', 'Statut, SIRET, TVA', 1], ['directrice', 'Directrice de la publication'], ['hebergeur', 'Hébergeur', 1], ['mediateur', 'Médiateur', 1], ['donnees', 'Données personnelles', 1], ['conditions', 'Conditions des abonnements', 1], ['retract', 'Rétractation', 1]];
+const PHOTOS = [['Le bouquet de l\'abonnement', "À côté du prix, à la place du dessin. Avec plusieurs photos, les clients les font défiler.", [['bouquet1', 'Bouquet 1'], ['bouquet2', 'Bouquet 2'], ['bouquet3', 'Bouquet 3'], ['bouquet4', 'Bouquet 4']]],
+  ['Rubrique Instagram', "En bas de l'accueil, tant que le compte Instagram n'est pas relié.", [1, 2, 3, 4, 5].map((i) => ['photo' + i, i === 1 ? 'Instagram 1 (en grand)' : 'Instagram ' + i])],
+  ['Laurianne et le logo', '', [['atelier', "Laurianne à l'atelier"], ['logo', 'Remplacer le logo']]]];
 const court = { day: 'numeric', month: 'short', year: 'numeric' };
 const STATUT = { demande: 'À valider', actif: 'Actif', resilie: 'Résilié' };
 
@@ -174,6 +215,7 @@ function livraisons() {
       b.onclick = async () => { b.disabled = true; $('m-liv').textContent = ''; try { await api('gestion/livre', { id: a.id, prochain: a.prochain }); b.textContent = '✓ Livré'; if (bouge()) { b.closest('.liv').classList.add('parti'); await new Promise((r) => setTimeout(r, 750)); } await rafraichir(); } catch (x) { perdu(x, $('m-liv')); b.disabled = false; } };
       return el('div', { className: 'liv' }, el('div', {}, el('a', { href: '#client-' + a.id, style: 'font-weight:700', textContent: a.nom }), el('br'), `${a.adresse}, ${a.cp} ${a.ville}`, ...(a.tel ? [el('br'), a.tel] : []), ...(a.consigne ? [el('br'), el('em', { textContent: a.consigne })] : []), ...(a.virement_le ? [] : [el('br'), el('strong', { className: 'err', textContent: 'Virement non reçu' })])), b);
     }))));
+  tuiles();
   if (!js.length) $('jours').append(el('p', { textContent: 'Aucune livraison prévue. Ouvrez la fiche d\'un client, passez-le en « Actif » et donnez une date de prochain envoi : il apparaîtra ici.' }));
 }
 
@@ -192,7 +234,7 @@ function fiche(a, mot = '') {
     let r;
     try { r = await api('gestion/abonnement', { ...d, id: a.id }, a.id ? 'PATCH' : 'POST'); } catch (x) { if (x.statut === 401) location.reload(); throw x; }
     D = await api('gestion/tout'); notes(); livraisons(); clients();
-    if (a.id) { client(r.id, 'Enregistré.'); signaler($('fiche').querySelector('.msg')); } else { motSuivant = 'Client ajouté.'; location.replace('#client-' + r.id); }
+    if (a.id) { client(r.id, r.prevenu ? 'Enregistré, le client est prévenu par e-mail.' : 'Enregistré.'); signaler($('fiche').querySelector('.msg')); } else { motSuivant = 'Client ajouté.'; location.replace('#client-' + r.id); }
   });
   if (a.id) {
     const s = el('button', { type: 'button', className: 'lien', textContent: 'Supprimer définitivement' });
@@ -250,21 +292,56 @@ function autres(a) {
 }
 // Chaque rubrique est une page : l'adresse change et le bouton retour du téléphone fonctionne.
 function vue() {
-  const h = location.hash.slice(1), c = h.match(/^client-(\d+|nouveau)$/), v = c ? 'client' : ['livraisons', 'clients', 'marches', 'textes', 'photos'].includes(h) ? h : 'livraisons';
+  const h = location.hash.slice(1), c = h.match(/^client-(\d+|nouveau)$/), v = c ? 'client' : ['livraisons', 'clients', 'marches', 'textes', 'photos', 'emails'].includes(h) ? h : 'livraisons';
   for (const s of document.querySelectorAll('#tout > section')) s.hidden = s.id !== 'v-' + v;
   for (const e of document.querySelectorAll('#onglets a')) e.hash === '#' + (c ? 'clients' : v) ? e.setAttribute('aria-current', 'page') : e.removeAttribute('aria-current');
   if (c) { client(c[1], motSuivant); motSuivant = ''; }
   $('notes').hidden = !['livraisons', 'clients'].includes(v);
   scrollTo({ top: 0, behavior: 'instant' });
-  const p = $('v-' + v); p.classList.add('entree'); clearTimeout(p.fin); p.fin = setTimeout(() => p.classList.remove('entree'), 1200);
+  if (v === 'livraisons') tuiles(true);
+  if (v === 'emails') modeles();
+  const p = $('v-' + v); p.classList.add('entree'); clearTimeout(p.fin); p.fin = setTimeout(() => p.classList.remove('entree'), 1500);
 }
 function notes() {
   $('notes').replaceChildren(
     ...(D.emails ? [] : [el('div', { className: 'note', textContent: "L'envoi des e-mails n'est pas encore activé : les clients ne peuvent pas ouvrir leur compte ni recevoir de confirmation." })]),
-    ...D.resiliations.map((r) => el('div', { className: 'note act' }, `Résiliation à traiter : ${r.nom}, ${r.email}, référence indiquée « ${r.numero} »`,
+    ...D.resiliations.map((r) => el('div', { className: 'note act' }, `${r.genre === 'retractation' ? 'Rétractation à traiter, remboursement éventuel sous 14 jours' : 'Résiliation à traiter'} : ${r.nom}, ${r.email}, référence indiquée « ${r.numero} »`,
       el('button', { className: 'btn p', textContent: "C'est fait", onclick: async (e) => { e.target.disabled = true; await api('gestion/resiliation-traitee', { id: r.id }); rafraichir(); } }))));
 }
 async function rafraichir() { D = await api('gestion/tout'); notes(); livraisons(); clients(); }
+const NOMS = { nom: 'Nom du client', formule: 'Formule', prix: 'Prix', numero: 'Référence', adresse: 'Adresse', compte: 'Lien vers son compte', retractation: 'Lien de rétractation', resilier: 'Lien de résiliation', date: 'Date', lien: 'Lien de connexion', recap: 'Contenu de sa déclaration' };
+let modelesPrets = false;
+async function modeles() {
+  if (modelesPrets) return;
+  let l; try { l = await api('gestion/emails'); } catch (x) { perdu(x, $('m-emails')); return; }
+  modelesPrets = true; $('l-emails').replaceChildren(...l.map(carteMail));
+}
+function carteMail(m) {
+  const etat = el('span', { className: 'st' }), objet = el('input', { value: m.objet, maxLength: 150 }), corps = el('textarea', { value: m.corps, rows: Math.min(18, m.corps.split('\n').length + 3) }), on = el('input', { type: 'checkbox', checked: m.actif });
+  const msg = el('p', { className: 'msg' }), vue = el('div', { className: 'apercu', hidden: true }); msg.setAttribute('role', 'status');
+  const maj = (x) => { etat.textContent = !m.option || x.actif ? 'Actif' : 'Coupé'; etat.className = 'st ' + (!m.option || x.actif ? '' : 'resilie'); remettre.hidden = !x.modifie; };
+  const donne = () => ({ cle: m.cle, objet: objet.value, corps: corps.value, actif: on.checked });
+  let actif = corps; objet.onfocus = () => { actif = objet; }; corps.onfocus = () => { actif = corps; };
+  const inserer = (k) => { const t = `{${k}}`, i = actif.selectionStart ?? actif.value.length; actif.setRangeText(t, i, actif.selectionEnd ?? i, 'end'); actif.focus(); };
+  const faire = (b, f) => { b.type = 'button'; b.onclick = async () => { b.disabled = true; msg.className = 'msg'; msg.textContent = 'Un instant…'; try { msg.textContent = await f() || ''; signaler(msg); } catch (x) { perdu(x, msg); signaler(msg, true); } b.disabled = false; }; return b; };
+  const remettre = faire(el('button', { className: 'lien', textContent: "Remettre le texte d'origine" }), async () => { const r = await api('gestion/emails', { cle: m.cle, retablir: true }); objet.value = r.objet; corps.value = r.corps; on.checked = r.actif; maj(r); vue.hidden = true; return "Texte d'origine remis."; });
+  const montrer = (r) => { const f = el('iframe', { title: "Aperçu de l'e-mail", srcdoc: r.html }); f.setAttribute('sandbox', ''); vue.hidden = false; vue.replaceChildren(el('strong', { textContent: 'Objet : ' + (r.objet || 'exemple') }), f); };
+  maj(m);
+  return el('details', { className: 'groupe' }, el('summary', {}, m.nom + ' ', etat), el('div', {}, el('p', { textContent: m.quand }),
+    m.option ? el('label', { className: 'coche' }, on, 'Envoyer cet e-mail automatiquement') : null, m.cle === 'signature' ? null : el('label', {}, 'Objet', objet), el('label', {}, m.cle === 'signature' ? 'Signature' : 'Message', corps),
+    m.vars.length ? el('div', {}, el('p', { textContent: 'Touchez une info pour l\'ajouter à l\'endroit du curseur. Elle est remplacée toute seule à l\'envoi.', style: 'margin-bottom:8px' }), el('div', { className: 'puces' }, ...m.vars.map((k) => el('button', { type: 'button', textContent: NOMS[k] + (m.requis.includes(k) ? ' *' : ''), title: `{${k}}`, onclick: () => inserer(k) }))), m.requis.length ? el('p', { textContent: '* à garder dans le message', style: 'font-size:15px' }) : null) : null,
+    el('div', { className: 'act' }, faire(el('button', { className: 'btn', textContent: 'Enregistrer' }), async () => { maj(await api('gestion/emails', donne())); return 'Enregistré.'; }),
+      faire(el('button', { className: 'btn c', textContent: 'Aperçu' }), async () => { montrer(await api('gestion/emails/apercu', donne())); }),
+      faire(el('button', { className: 'btn c', textContent: "M'envoyer un essai" }), async () => { const r = await api('gestion/emails/apercu', { ...donne(), envoyer: true }); return `Essai envoyé à ${r.a}.`; }), remettre), msg, vue));
+}
+function tuiles(anime) {
+  const A = D.abonnements, fin = new Date(Date.parse(D.aujourdhui + 'T00:00:00Z') + 7 * 864e5).toISOString().slice(0, 10), act = A.filter((a) => a.statut === 'actif');
+  $('tuiles').replaceChildren(...[[act.filter((a) => a.prochain && a.prochain <= fin).length, 'à livrer sous 7 jours', '#livraisons', null], [A.filter((a) => a.statut === 'demande').length, 'à valider', '#clients', 'demande'], [act.length, 'clients actifs', '#clients', 'actif'], [act.filter((a) => !a.virement_le).length, 'virements attendus', '#clients', 'actif']].map(([n, t, href, f]) => {
+    const b = el('b', { textContent: n });
+    if (anime && n && bouge()) { const d = performance.now(), pas = (x) => { const k = Math.min(1, (x - d) / 900); b.textContent = Math.round(n * (1 - (1 - k) ** 3)); if (k < 1) requestAnimationFrame(pas); }; b.textContent = 0; requestAnimationFrame(pas); setTimeout(() => { b.textContent = n; }, 1000); }
+    return el('a', { href, onclick: () => { if (f !== null) { filtre = f; clients(); } } }, b, t);
+  }));
+}
 
 const marche = (m = {}) => { const r = el('div', { className: 'mc' }, champ('Lieu', 'lieu', m.lieu, { required: true }), champ('Date (vide si régulier)', 'date', m.date, { type: 'date' }), champ('Horaires ou jour habituel', 'horaires', m.horaires, { placeholder: 'Samedi, 9 h à 13 h' }),
   el('button', { type: 'button', className: 'btn c', textContent: 'Retirer', onclick: () => r.remove() })); return r; };
@@ -277,12 +354,12 @@ async function reduire(f, max) {
   return max === 900 ? c.toDataURL('image/png') : c.toDataURL('image/jpeg', 0.84);
 }
 function photos() {
-  $('l-photos').replaceChildren(...PHOTOS.map(([cle, nom]) => {
+  $('l-photos').replaceChildren(...PHOTOS.flatMap(([titre, aide, l]) => [el('div', { className: 'tg' }, el('h3', { textContent: titre }), aide ? el('p', { textContent: aide }) : null), ...l.map(([cle, nom]) => {
     const inp = el('input', { type: 'file', accept: 'image/*' }), v = S.photos[cle];
     const envoi = async (image) => { $('m-photos').textContent = ''; try { await api('gestion/photo', { cle, image }); S.photos = (await api('site')).photos; photos(); } catch (x) { perdu(x, $('m-photos')); } };
     inp.onchange = async () => { try { await envoi(await reduire(inp.files[0], cle === 'logo' ? 900 : 1400)); } catch (x) { $('m-photos').textContent = x.message; } };
     return el('div', { className: 'boite ph' }, v ? el('img', { src: photo(cle, v), alt: '' }) : null, el('label', {}, nom, inp), v ? el('button', { className: 'lien', textContent: 'Retirer', onclick: () => envoi(null) }) : null);
-  }));
+  })]));
 }
 let pretTextes = false;
 async function ouvrir() {
@@ -290,13 +367,13 @@ async function ouvrir() {
   S = await api('site');
   // Les textes d'origine sont lus dans les pages elles-mêmes.
   const d = new DOMParser().parseFromString(await (await fetch('/')).text(), 'text/html');
-  for (const r of [d, d.getElementById('p-mentions').content]) for (const e of r.querySelectorAll('[data-t]')) D0[e.dataset.t] ??= e.textContent;
+  for (const r of [d, d.getElementById('p-mentions').content, d.getElementById('p-retractation').content]) for (const e of r.querySelectorAll('[data-t]')) D0[e.dataset.t] ??= e.textContent;
   $('f-entree').hidden = true; $('tout').hidden = $('nav').hidden = false;
   notes(); livraisons(); clients(); photos();
   $('l-marches').replaceChildren(...(S.contenu.marches || []).map(marche));
   const m = el('p', { className: 'msg' }); m.setAttribute('role', 'status');
   const ligne = ([k, l, long]) => { const v = S.contenu[k] || D0[k] || ''; return el('label', {}, l, el(long ? 'textarea' : 'input', { name: k, value: v, ...(long && { rows: Math.min(14, 2 + Math.ceil(v.length / 60)) }) })); };
-  const G = [['Accueil', ['accroche', 'moi_titre', 'moi']], ['Le bouquet et son prix', ['abo_titre', 'abo', 'prix', 'f1', 'f2', 'f3']], ['Livraison', ['livr_zone', 'livr_prix', 'livr_date', 'livr_absent']], ['Mentions légales', ['legal', 'directrice', 'hebergeur', 'mediateur', 'donnees', 'conditions']]];
+  const G = [['Accueil', ['accroche', 'moi_titre', 'moi']], ['Le bouquet et son prix', ['abo_titre', 'abo', 'prix', 'f1', 'f2', 'f3']], ['Livraison', ['livr_zone', 'livr_prix', 'livr_date', 'livr_absent']], ['Mentions légales', ['legal', 'directrice', 'hebergeur', 'mediateur', 'donnees', 'conditions', 'retract']]];
   $('f-textes').replaceChildren(...G.map(([nom, ks], i) => el('details', { className: 'groupe', open: !i }, el('summary', { textContent: nom }), el('div', {}, ...ks.map((k) => ligne(TEXTES.find((t) => t[0] === k)))))),
     el('div', { className: 'act', style: 'margin-top:20px' }, el('button', { className: 'btn', textContent: 'Enregistrer les textes' }), m));
   if (!pretTextes) formulaire($('f-textes'), m, (d) => enregistrer(d));
@@ -322,6 +399,7 @@ addEventListener('DOMContentLoaded', async () => {
     delete document.documentElement.dataset.page;
     if (page === 'mentions' && location.hash.length > 1) $(location.hash.slice(1))?.scrollIntoView();
   }
+  document.head.append(el('link', { rel: 'canonical', href: location.origin + (page ? '/' + page : '/') }));
   await PAGES[page || 'accueil']();
 });
 }
