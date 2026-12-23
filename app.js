@@ -17,6 +17,7 @@ async function api(r, donnees, methode) {
   return d;
 }
 const champs = (f) => Object.fromEntries(new FormData(f));
+const complet = (a) => [a.prenom, a.nom].filter(Boolean).join(' ');
 const jour = (d, o = { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) => new Date(d + 'T12:00:00').toLocaleDateString('fr-FR', o);
 const photo = (cle, v) => `/api?r=photo&cle=${cle}&v=${encodeURIComponent(v)}`;
 function formulaire(f, m, action) {
@@ -87,7 +88,7 @@ const choisir = () => {
 };
 for (const e of document.querySelectorAll('[name=formule]')) e.onchange = choisir;
 choisir();
-$('ouvrir').onclick = () => setTimeout(() => $('f-demande').elements.nom.focus({ preventScroll: true }), 50);
+$('ouvrir').onclick = () => setTimeout(() => $('f-demande').elements.prenom.focus({ preventScroll: true }), 50);
 formulaire($('f-demande'), $('m-demande'), async (d) => {
   const r = await api('demande', d);
   $('merci-texte').textContent = `${r.numero ? `Votre référence : ${r.numero}. ` : ''}Laurianne vous répond par e-mail avec son RIB.`;
@@ -213,7 +214,7 @@ function livraisons() {
     ...parJour[d].map((a) => {
       const b = el('button', { className: 'btn p', textContent: 'Livré' });
       b.onclick = async () => { b.disabled = true; $('m-liv').textContent = ''; try { await api('gestion/livre', { id: a.id, prochain: a.prochain }); b.textContent = '✓ Livré'; if (bouge()) { b.closest('.liv').classList.add('parti'); await new Promise((r) => setTimeout(r, 750)); } await rafraichir(); } catch (x) { perdu(x, $('m-liv')); b.disabled = false; } };
-      return el('div', { className: 'liv' }, el('div', {}, el('a', { href: '#client-' + a.id, style: 'font-weight:700', textContent: a.nom }), el('br'), `${a.adresse}, ${a.cp} ${a.ville}`, ...(a.tel ? [el('br'), a.tel] : []), ...(a.consigne ? [el('br'), el('em', { textContent: a.consigne })] : []), ...(a.virement_le ? [] : [el('br'), el('strong', { className: 'err', textContent: 'Virement non reçu' })])), b);
+      return el('div', { className: 'liv' }, el('div', {}, el('a', { href: '#client-' + a.id, style: 'font-weight:700', textContent: complet(a) }), el('br'), `${a.adresse}, ${a.cp} ${a.ville}`, ...(a.tel ? [el('br'), a.tel] : []), ...(a.consigne ? [el('br'), el('em', { textContent: a.consigne })] : []), ...(a.virement_le ? [] : [el('br'), el('strong', { className: 'err', textContent: 'Virement non reçu' })])), b);
     }))));
   tuiles();
   if (!js.length) $('jours').append(el('p', { textContent: 'Aucune livraison prévue. Ouvrez la fiche d\'un client, passez-le en « Actif » et donnez une date de prochain envoi : il apparaîtra ici.' }));
@@ -224,12 +225,10 @@ const choix = (lib, name, v, o) => el('label', {}, lib, el('select', { name }, .
 function fiche(a, mot = '') {
   const m = el('p', { className: 'msg', textContent: mot }); m.setAttribute('role', 'status');
   const act = el('div', { className: 'act' }, el('button', { className: 'btn', textContent: a.id ? 'Enregistrer' : 'Ajouter' }));
-  const f = el('form', { className: 'boite' }, el('div', { className: 'g' }, champ('Nom', 'nom', a.nom, { required: true }), champ('E-mail', 'email', a.email, { type: 'email', required: true }), champ('Téléphone', 'tel', a.tel),
+  const f = el('form', { className: 'boite' }, el('div', { className: 'g' }, champ('Prénom', 'prenom', a.prenom), champ('Nom', 'nom', a.nom, { required: true }), champ('E-mail', 'email', a.email, { type: 'email', required: true }), champ('Téléphone', 'tel', a.tel),
     champ('Adresse', 'adresse', a.adresse, { required: true }), champ('Code postal', 'cp', a.cp, { required: true, pattern: '[0-9]{5}' }), champ('Ville', 'ville', a.ville, { required: true }), champ('Consigne', 'consigne', a.consigne),
     choix('Formule', 'formule', a.formule, { '3 mois': '3 mois', '6 mois': '6 mois', '12 mois': '12 mois' }), a.id ? choix('Statut', 'statut', a.statut, a.statut === 'resilie' ? { resilie: 'Résilié', actif: 'Reprendre l\'abonnement' } : { demande: 'À valider', actif: 'Actif' }) : null,
-    champ('Prochain envoi', 'prochain', a.prochain, { type: 'date' }),
-    choix('Rythme des envois', 'rythme_jours', a.rythme_jours || 0, { 0: 'Date choisie à la main', 7: 'Chaque semaine', 14: 'Toutes les 2 semaines', 28: 'Toutes les 4 semaines', ...([0, 7, 14, 28].includes(a.rythme_jours || 0) ? {} : { [a.rythme_jours]: `Tous les ${a.rythme_jours} jours` }) }),
-    a.id ? champ('Virement reçu le', 'virement_le', a.virement_le, { type: 'date' }) : null), act, m);
+    champ('Prochain envoi', 'prochain', a.prochain, { type: 'date' })), act, m);
   formulaire(f, m, async (d) => {
     let r;
     try { r = await api('gestion/abonnement', { ...d, id: a.id }, a.id ? 'PATCH' : 'POST'); } catch (x) { if (x.statut === 401) location.reload(); throw x; }
@@ -238,7 +237,7 @@ function fiche(a, mot = '') {
   });
   if (a.id) {
     const s = el('button', { type: 'button', className: 'lien', textContent: 'Supprimer définitivement' });
-    s.onclick = () => { const oui = el('button', { type: 'button', className: 'btn r p', textContent: `Oui, effacer ${a.nom}` });
+    s.onclick = () => { const oui = el('button', { type: 'button', className: 'btn r p', textContent: `Oui, effacer ${complet(a)}` });
       oui.onclick = async () => { oui.disabled = true; try { await api('gestion/supprimer', { id: a.id }); await rafraichir(); location.replace('#clients'); } catch (x) { perdu(x, m); oui.disabled = false; } }; s.replaceWith(oui); };
     act.append(s);
   }
@@ -251,9 +250,9 @@ function clients() {
   $('puces').replaceChildren(...[['', 'Tous'], ['demande', 'À valider'], ['actif', 'Actifs'], ['resilie', 'Résiliés']].map(([s, t]) => {
     const b = el('button', { type: 'button', textContent: `${t} (${nb(s)})`, onclick: () => { filtre = s; clients(); } }); b.setAttribute('aria-pressed', filtre === s); return b;
   }));
-  const l = D.abonnements.filter((a) => (!filtre || a.statut === filtre) && (!q || [a.nom, a.ville, a.numero, a.email, a.cp].join(' ').toLowerCase().includes(q)));
+  const l = D.abonnements.filter((a) => (!filtre || a.statut === filtre) && (!q || [complet(a), a.ville, a.numero, a.email, a.cp].join(' ').toLowerCase().includes(q)));
   $('l-clients').replaceChildren(...l.map((a) => el('a', { className: 'cl', href: '#client-' + a.id },
-    el('span', {}, el('strong', { textContent: a.nom }), el('br'), 'Bouquet ' + a.formule), el('span', { textContent: `${a.adresse}, ${a.cp} ${a.ville}` }),
+    el('span', {}, el('strong', { textContent: complet(a) }), el('br'), 'Bouquet ' + a.formule), el('span', { textContent: `${a.adresse}, ${a.cp} ${a.ville}` }),
     el('span', { textContent: a.prochain ? 'Envoi le ' + jour(a.prochain, court) : 'Pas de date d\'envoi' }), el('span', { className: 'st ' + a.statut, textContent: STATUT[a.statut] }))));
   if (!l.length) $('l-clients').append(el('p', { textContent: q || filtre ? 'Aucun client ici.' : 'Pas encore de client. Les demandes faites sur le site arrivent ici.' }));
 }
@@ -262,15 +261,37 @@ function client(id, mot, info) {
   if (!a) { $('fiche').replaceChildren(el('p', { textContent: "Ce client n'existe plus." })); return; }
   const lien = (href, texte) => el('a', { className: 'btn c p', href, textContent: texte });
   const hist = el('div', { className: 'bloc' });
-  $('fiche').replaceChildren(...[el('h2', { textContent: a.id ? a.nom : 'Nouveau client' }),
+  $('fiche').replaceChildren(...[el('h2', { textContent: a.id ? complet(a) : 'Nouveau client' }),
     ...(a.id ? [el('div', { className: 'infos' }, el('span', { className: 'st ' + a.statut, textContent: STATUT[a.statut] }), el('span', { textContent: `Référence ${a.numero}` }), el('span', { textContent: `${a.livres} bouquet${a.livres > 1 ? 's' : ''} livré${a.livres > 1 ? 's' : ''}` }), a.fin ? el('span', { textContent: 'Fin le ' + jour(a.fin, court) }) : null),
       el('div', { className: 'infos' }, a.tel ? lien('tel:' + a.tel.replace(/[^+\d]/g, ''), 'Appeler') : null, lien('mailto:' + a.email, 'Écrire'),
-        Object.assign(lien('https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(`${a.adresse}, ${a.cp} ${a.ville}`), 'Itinéraire'), { target: '_blank', rel: 'noopener' })), resume(a), info ? el('p', { className: 'msg', style: 'margin-top:14px', textContent: info }) : null, hist, autres(a)] : []), a.id ? el('details', { className: 'groupe bloc', open: !!mot || a.statut === 'demande' }, el('summary', { textContent: 'Modifier la fiche' }), fiche(a, mot)) : fiche(a, mot), a.id ? zoneResilier(a) : ''].filter((x) => x));
-  if (a.id) api('gestion/historique&id=' + a.id).then((l) => hist.replaceChildren(el('h3', { textContent: 'Historique' }), el('ol', { className: 'hist' }, ...l.map((e) => el('li', {}, el('time', { textContent: jour(e.jour, court), dateTime: e.jour }), el('span', { textContent: e.texte }))))))
-    .catch(() => hist.replaceChildren(el('p', { textContent: "L'historique n'a pas pu être chargé." })));
+        Object.assign(lien('https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(`${a.adresse}, ${a.cp} ${a.ville}`), 'Itinéraire'), { target: '_blank', rel: 'noopener' })), resume(a), virement(a, historique), info ? el('p', { className: 'msg', style: 'margin-top:14px', textContent: info }) : null, hist, autres(a)] : []), a.id ? el('details', { className: 'groupe bloc', open: !!mot || a.statut === 'demande' }, el('summary', { textContent: 'Modifier la fiche' }), fiche(a, mot)) : fiche(a, mot), a.id ? zoneResilier(a) : ''].filter((x) => x));
+  function historique() { api('gestion/historique&id=' + a.id).then((l) => hist.replaceChildren(el('h3', { textContent: 'Historique' }), el('ol', { className: 'hist' }, ...l.map((e) => el('li', {}, el('time', { textContent: jour(e.jour, court), dateTime: e.jour }), el('span', { textContent: e.texte }))))))
+    .catch(() => hist.replaceChildren(el('p', { textContent: "L'historique n'a pas pu être chargé." }))); }
+  if (a.id) historique();
+}
+// Le virement se note d'un geste, sans ouvrir ni recharger la fiche en cours de modification.
+function virement(a, historique) {
+  const z = el('div', { className: 'bloc' }), m = el('p', { className: 'msg' }); m.setAttribute('role', 'status');
+  const noter = async (le, b) => {
+    b.disabled = true;
+    try {
+      a.virement_le = (await api('gestion/virement', { id: a.id, virement_le: le })).virement_le;
+      $('fiche').querySelector('.resume').replaceWith(resume(a)); livraisons(); historique(); dessiner();
+      m.className = 'msg'; m.textContent = 'Enregistré.'; signaler(m);
+    } catch (x) { perdu(x, m); b.disabled = false; }
+  };
+  const dessiner = () => {
+    const d = champ('Virement reçu le', 'virement_le', D.aujourdhui, { type: 'date', required: true, max: D.aujourdhui });
+    const f = el('form', { className: 'act', style: 'display:flex;align-items:flex-end' }, d, el('button', { className: 'btn', textContent: a.virement_le ? 'Noter un nouveau virement' : 'Virement reçu' }));
+    f.onsubmit = (e) => { e.preventDefault(); noter(d.querySelector('input').value, f.querySelector('button')); };
+    const annuler = a.virement_le ? el('button', { type: 'button', className: 'lien', textContent: 'Annuler ce virement', style: 'min-height:44px' }) : null;
+    if (annuler) annuler.onclick = () => noter(null, annuler);
+    z.replaceChildren(...[el('h3', { textContent: 'Virement' }), el('p', { textContent: a.virement_le ? 'Dernier virement reçu le ' + jour(a.virement_le) + '.' : 'Pas encore reçu.', style: 'margin-bottom:12px' }), f, annuler, m].filter(Boolean));
+  };
+  dessiner(); return z;
 }
 function resume(a) {
-  const t = a.statut === 'resilie' ? ['Abonnement résilié', a.fin ? 'Terminé le ' + jour(a.fin) : ''] : a.statut === 'demande' ? ['Demande à valider', 'Passez le statut sur « Actif » une fois le virement reçu.']
+  const t = a.statut === 'resilie' ? ['Abonnement résilié', a.fin ? 'Terminé le ' + jour(a.fin) : ''] : a.statut === 'demande' ? ['Demande à valider', a.virement_le ? 'Le virement est reçu : passez le statut sur « Actif ».' : 'Passez le statut sur « Actif » une fois le virement reçu.']
     : a.prochain ? [jour(a.prochain).replace(/^./, (c) => c.toUpperCase()), a.prochain < D.aujourdhui ? 'Cette livraison est en retard.' : ''] : ['Aucune date prévue', 'Choisissez un prochain envoi ci-dessous.'];
   return el('div', { className: 'resume ' + a.statut }, el('span', { textContent: a.statut === 'actif' ? 'Prochaine livraison' : 'Statut' }), el('strong', { textContent: t[0] }), t[1] ? el('span', { textContent: t[1] }) : null,
     el('span', { textContent: `Bouquet ${a.formule}. ${a.virement_le ? 'Dernier virement reçu le ' + jour(a.virement_le, court) : 'Virement non reçu'}.` }));
@@ -279,7 +300,7 @@ function zoneResilier(a) {
   const z = el('div', { className: 'bloc' }); if (a.statut === 'resilie') return z;
   const act = el('div', { className: 'act' }), m = el('p', { className: 'msg' });
   const debut = () => act.replaceChildren(el('button', { className: 'btn c', textContent: 'Résilier pour ce client', onclick: () => {
-    const oui = el('button', { className: 'btn r', textContent: `Oui, résilier ${a.nom}` });
+    const oui = el('button', { className: 'btn r', textContent: `Oui, résilier ${complet(a)}` });
     oui.onclick = async () => { oui.disabled = true; try { const r = await api('gestion/resilier', { id: a.id }); await rafraichir(); client(a.id, '', r.prevenu ? 'Résilié, le client est prévenu par e-mail.' : 'Résilié. Pensez à prévenir le client : aucun e-mail n\'est parti.'); scrollTo({ top: 0 }); } catch (x) { perdu(x, m); oui.disabled = false; } };
     act.replaceChildren(oui, el('button', { className: 'btn c', textContent: 'Annuler', onclick: debut }));
   } }));

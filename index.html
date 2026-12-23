@@ -175,7 +175,7 @@ Je suis Laurianne. Mon atelier est à Passay, au bord du lac de Grand-Lieu, et j
 <p style="margin-top:18px">Vous pouvez changer d'adresse ou de formule, ou résilier, depuis votre compte.</p></div>
 <form id="f-demande">
 <p class="choix">Bouquet de saison, <b id="choix">3 mois</b></p>
-<label>Nom et prénom<input name="nom" autocomplete="name" required maxlength="120"></label>
+<div class="g" style="grid-template-columns:repeat(2,minmax(0,1fr))"><label>Prénom<input name="prenom" autocomplete="given-name" required maxlength="120"></label><label>Nom<input name="nom" autocomplete="family-name" required maxlength="120"></label></div>
 <label>E-mail<input name="email" type="email" autocomplete="email" required maxlength="200"></label>
 <label>Téléphone (facultatif)<input name="tel" type="tel" autocomplete="tel" maxlength="30"></label>
 <label>Adresse de livraison<input name="adresse" autocomplete="street-address" required maxlength="200"></label>

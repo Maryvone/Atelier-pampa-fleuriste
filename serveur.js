@@ -16,10 +16,11 @@ CREATE TABLE IF NOT EXISTS abonnements (
   consigne text NOT NULL DEFAULT '',
   formule text NOT NULL,
   statut text NOT NULL DEFAULT 'demande' CHECK (statut IN ('demande','actif','resilie')),
-  prochain date, rythme_jours int NOT NULL DEFAULT 0,
+  prochain date,
   virement_le date, fin date,
   cree_le timestamptz NOT NULL DEFAULT now()
 );
+ALTER TABLE abonnements ADD COLUMN IF NOT EXISTS prenom text NOT NULL DEFAULT '';
 CREATE INDEX IF NOT EXISTS abonnements_email ON abonnements (email);
 CREATE TABLE IF NOT EXISTS livraisons (
   id serial PRIMARY KEY,
@@ -242,7 +243,9 @@ async function ecrireA(mel, cle, vars) {
   if (MODELES[cle].option && !m.actif) return false;
   return await envoyer(mel, m.objet, m.corps, LAURIANNE()) && emailPret();
 }
-const infos = async (a, req) => ({ nom: a.nom, formule: a.formule, numero: a.numero, adresse: `${a.adresse}, ${a.cp} ${a.ville}`, prix: (await lire('contenu'))?.valeur.prix || '24,90 €',
+// Les fiches d'avant le champ prénom ont tout dans « nom ».
+const complet = (a) => [a.prenom, a.nom].filter(Boolean).join(' ');
+const infos = async (a, req) => ({ nom: complet(a), formule: a.formule, numero: a.numero, adresse: `${a.adresse}, ${a.cp} ${a.ville}`, prix: (await lire('contenu'))?.valeur.prix || '24,90 €',
   date: a.prochain ? enClair(a.prochain) : 'je vous confirme la date très vite', compte: SITE(req) + '/compte', retractation: SITE(req) + '/retractation', resilier: SITE(req) + '/resilier' });
 
 const formule = (v) => { if (!FORMULES.includes(v)) throw new Refus(400, 'Formule inconnue.'); return v; };
@@ -251,16 +254,16 @@ const adresse = (b) => {
   if (!/^\d{5}$/.test(cp)) throw new Refus(400, 'Le code postal doit avoir 5 chiffres.');
   return { adresse: texte(b, 'adresse', "l'adresse"), cp, ville: texte(b, 'ville', 'la ville', 100), consigne: texte(b, 'consigne', 'la consigne', 300, false) };
 };
-const vueClient = ({ id, numero, nom, adresse, cp, ville, consigne, formule, statut, prochain, virement_le, fin }) =>
-  ({ id, numero, nom, adresse, cp, ville, consigne, formule, statut, prochain, virement_le, fin });
+const vueClient = ({ id, numero, prenom, nom, adresse, cp, ville, consigne, formule, statut, prochain, virement_le, fin }) =>
+  ({ id, numero, prenom, nom, adresse, cp, ville, consigne, formule, statut, prochain, virement_le, fin });
 
 async function creer(b, plus = {}) {
   const a = adresse(b);
   const v = [texte(b, 'nom', 'votre nom', 120), email(b), texte(b, 'tel', 'le téléphone', 30, false), a.adresse, a.cp, a.ville, a.consigne,
-    formule(b.formule), plus.statut || 'demande', plus.prochain || null, plus.rythme || 0];
+    formule(b.formule), plus.statut || 'demande', plus.prochain || null, texte(b, 'prenom', 'votre prénom', 120, !plus.statut)];
   for (let i = 0; ; i++) try {
     const numero = 'AP-' + randomInt(1e5, 1e6);
-    return (await sql(`INSERT INTO abonnements (numero,nom,email,tel,adresse,cp,ville,consigne,formule,statut,prochain,rythme_jours)
+    return (await sql(`INSERT INTO abonnements (numero,nom,email,tel,adresse,cp,ville,consigne,formule,statut,prochain,prenom)
       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *`, [numero, ...v]))[0];
   } catch (e) { if (e.code !== '23505' || i > 5) throw e; }
 }
@@ -270,7 +273,7 @@ function ecarts(a, b) {
   const d = (x) => new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(x + 'T00:00:00Z')), t = [];
   if (a.statut !== b.statut) t.push({ demande: 'Remis en attente', actif: a.statut === 'resilie' ? 'Abonnement repris' : 'Abonnement validé', resilie: 'Abonnement résilié' }[b.statut]);
   if (a.formule !== b.formule) t.push(`Formule changée : ${a.formule} → ${b.formule}`);
-  if (a.virement_le !== b.virement_le && b.virement_le) t.push(`Virement reçu le ${d(b.virement_le)}`);
+  if (a.virement_le !== b.virement_le) t.push(b.virement_le ? `Virement reçu le ${d(b.virement_le)}` : 'Virement remis en attente');
   if (a.prochain !== b.prochain && b.prochain) t.push(`Prochain envoi fixé au ${d(b.prochain)}`);
   if (['adresse', 'cp', 'ville'].some((k) => a[k] !== b[k])) t.push(`Nouvelle adresse : ${b.adresse}, ${b.cp} ${b.ville}`);
   return t;
@@ -291,8 +294,8 @@ const R = {
     if (b.site_web) return { ok: true }; // champ piège à robots
     await limite('demande' + ip(req), 5, 60);
     const a = await creer(b);
-    const recap = `Bouquet ${a.formule}\n${a.nom}\n${a.adresse}, ${a.cp} ${a.ville}`;
-    await envoyer(LAURIANNE(), `Nouvelle demande d'abonnement : ${a.nom}`, `${recap}\n${a.email} ${a.tel}\n${a.consigne}\n\nRépondez à ce message avec votre RIB et la référence ${a.numero}.\nÀ valider ici : ${SITE(req)}/gestion`, a.email);
+    const recap = `Bouquet ${a.formule}\n${complet(a)}\n${a.adresse}, ${a.cp} ${a.ville}`;
+    await envoyer(LAURIANNE(), `Nouvelle demande d'abonnement : ${complet(a)}`, `${recap}\n${a.email} ${a.tel}\n${a.consigne}\n\nRépondez à ce message avec votre RIB et la référence ${a.numero}.\nÀ valider ici : ${SITE(req)}/gestion`, a.email);
     await ecrireA(a.email, 'demande', await infos(a, req));
     return { ok: true, numero: a.numero };
   },
@@ -358,7 +361,7 @@ const R = {
     const [r] = await sql('UPDATE abonnements SET adresse=$2,cp=$3,ville=$4,consigne=$5,formule=$6 WHERE id=$1 RETURNING *', [avant.id, a.adresse, a.cp, a.ville, a.consigne, f]);
     const change = ['adresse', 'cp', 'ville', 'consigne', 'formule'].filter((k) => avant[k] !== r[k]);
     await noter(r.id, ...ecarts(avant, r).map((t) => t + ' (par le client)'));
-    if (change.length) await envoyer(LAURIANNE(), `Abonnement modifié : ${r.nom}`, `${r.numero}\n` + change.map((k) => `${k} : ${avant[k] || 'vide'} → ${r[k] || 'vide'}`).join('\n'), mel);
+    if (change.length) await envoyer(LAURIANNE(), `Abonnement modifié : ${complet(r)}`, `${r.numero}\n` + change.map((k) => `${k} : ${avant[k] || 'vide'} → ${r[k] || 'vide'}`).join('\n'), mel);
     return vueClient(r);
   },
   'POST moi/resilier': async ({ mel, b }) => {
@@ -366,9 +369,9 @@ const R = {
     if (!a) throw new Refus(404, 'Abonnement introuvable.');
     const r = await resilier(a, 'par le client, depuis son compte');
     if (r) {
-      await sql('INSERT INTO resiliations (nom,email,numero,reconnue,traitee) VALUES ($1,$2,$3,true,true)', [a.nom, mel, a.numero]);
-      await envoyer(LAURIANNE(), `Résiliation : ${a.nom}`, `${a.numero}, bouquet ${a.formule}\nRésilié depuis le compte client.`, mel);
-      await ecrireA(mel, 'resiliation', { nom: a.nom, numero: a.numero, date: enClair(r.fin) });
+      await sql('INSERT INTO resiliations (nom,email,numero,reconnue,traitee) VALUES ($1,$2,$3,true,true)', [complet(a), mel, a.numero]);
+      await envoyer(LAURIANNE(), `Résiliation : ${complet(a)}`, `${a.numero}, bouquet ${a.formule}\nRésilié depuis le compte client.`, mel);
+      await ecrireA(mel, 'resiliation', { nom: complet(a), numero: a.numero, date: enClair(r.fin) });
     }
     return vueClient(r || a);
   },
@@ -381,7 +384,7 @@ const R = {
     aujourdhui: aujourdhui(), emails: emailPret(), insta: !!process.env.INSTAGRAM_TOKEN,
   }),
   'POST gestion/abonnement': async ({ b }) => {
-    const r = await creer(b, { statut: 'actif', prochain: date(b.prochain, 'prochain envoi'), rythme: rythme(b) });
+    const r = await creer(b, { statut: 'actif', prochain: date(b.prochain, 'prochain envoi') });
     await noter(r.id, ...ecarts({ ...r, prochain: null }, r));
     return r;
   },
@@ -390,14 +393,22 @@ const R = {
     if (!['demande', 'actif', 'resilie'].includes(statut)) throw new Refus(400, 'Statut inconnu.');
     const [avant] = await sql('SELECT * FROM abonnements WHERE id=$1', [Number(b.id) || 0]);
     const [r] = await sql(`UPDATE abonnements SET nom=$2,email=$3,tel=$4,adresse=$5,cp=$6,ville=$7,consigne=$8,formule=$9,statut=$10::text,
-      prochain=CASE WHEN $10::text='resilie' THEN NULL ELSE $11::date END, rythme_jours=$12, virement_le=$13,
-      fin=CASE WHEN $10::text='resilie' THEN COALESCE(fin,$14::date) ELSE NULL END WHERE id=$1 RETURNING *`,
+      prochain=CASE WHEN $10::text='resilie' THEN NULL ELSE $11::date END, prenom=$12,
+      fin=CASE WHEN $10::text='resilie' THEN COALESCE(fin,$13::date) ELSE NULL END WHERE id=$1 RETURNING *`,
       [Number(b.id) || 0, texte(b, 'nom', 'le nom', 120), email(b), texte(b, 'tel', 'le téléphone', 30, false), a.adresse, a.cp, a.ville, a.consigne,
-        formule(b.formule), statut, date(b.prochain, 'prochain envoi'), rythme(b), date(b.virement_le, 'virement'), aujourdhui()]);
+        formule(b.formule), statut, date(b.prochain, 'prochain envoi'), texte(b, 'prenom', 'le prénom', 120, false), aujourdhui()]);
     if (!r) throw new Refus(404, 'Client introuvable.');
     if (avant) await noter(r.id, ...ecarts(avant, r));
     const prevenu = avant?.statut === 'demande' && r.statut === 'actif' && await ecrireA(r.email, 'valide', await infos(r, req));
     return { ...r, prevenu };
+  },
+  'POST gestion/virement': async ({ b }) => {
+    const id = Number(b.id) || 0, le = date(b.virement_le, 'virement');
+    const [avant] = await sql('SELECT * FROM abonnements WHERE id=$1', [id]);
+    if (!avant) throw new Refus(404, 'Client introuvable.');
+    const [r] = await sql('UPDATE abonnements SET virement_le=$2 WHERE id=$1 RETURNING *', [id, le]);
+    await noter(id, ...ecarts(avant, r));
+    return { virement_le: r.virement_le };
   },
   'GET gestion/historique': async ({ req }) => {
     const id = Number(new URL(req.url).searchParams.get('id')) || 0;
@@ -411,13 +422,13 @@ const R = {
     if (!a) throw new Refus(404, 'Client introuvable.');
     const r = await resilier(a, 'par Laurianne');
     if (!r) throw new Refus(409, 'Cet abonnement est déjà résilié.');
-    const prevenu = await ecrireA(a.email, 'resiliation', { nom: a.nom, numero: a.numero, date: enClair(r.fin) });
+    const prevenu = await ecrireA(a.email, 'resiliation', { nom: complet(a), numero: a.numero, date: enClair(r.fin) });
     return { ok: true, prevenu };
   },
   'POST gestion/livre': async ({ req, b }) => {
     // Un double appui ne compte qu'une livraison : la date affichée doit encore être la bonne.
     const prevu = date(b.prochain, 'livraison');
-    const [r] = await sql(`WITH u AS (UPDATE abonnements SET prochain = CASE WHEN rythme_jours>0 THEN $2::date + rythme_jours ELSE NULL END
+    const [r] = await sql(`WITH u AS (UPDATE abonnements SET prochain = NULL
       WHERE id=$1 AND prochain=$2::date AND statut='actif' RETURNING *), l AS (INSERT INTO livraisons (abonnement_id,date) SELECT id,$3::date FROM u) SELECT * FROM u`,
       [Number(b.id) || 0, prevu, aujourdhui()]);
     if (!r) throw new Refus(409, 'Cette livraison est déjà notée.');
@@ -478,11 +489,6 @@ function brouillon(b) {
   const faux = [...(objet + corps).matchAll(/\{(\w+)\}/g)].map((x) => x[1]).filter((k) => !m.vars.includes(k));
   if (faux.length) throw new Refus(400, `{${faux[0]}} n'existe pas pour cet e-mail.`);
   return { objet, corps };
-}
-function rythme(b) {
-  const n = Number(b.rythme_jours || 0);
-  if (!Number.isInteger(n) || n < 0 || n > 366) throw new Refus(400, 'Rythme invalide.');
-  return n;
 }
 
 async function traiter(req) {
