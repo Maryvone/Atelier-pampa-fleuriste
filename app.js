@@ -288,7 +288,7 @@ function virement(a, historique) {
   };
   const dessiner = () => {
     const d = champ('Virement reçu le', 'virement_le', D.aujourdhui, { type: 'date', required: true, max: D.aujourdhui });
-    const f = el('form', { className: 'act', style: 'display:flex;align-items:flex-end' }, d, el('button', { className: 'btn', textContent: a.virement_le ? 'Noter un nouveau virement' : 'Virement reçu' }));
+    const f = el('form', { className: 'act', style: 'display:flex;align-items:flex-end' }, d, el('button', { className: 'btn', textContent: a.virement_le ? '+ Virement' : 'Virement reçu' }));
     f.onsubmit = (e) => { e.preventDefault(); noter(d.querySelector('input').value, f.querySelector('button')); };
     const annuler = a.virement_le ? picto(el('button', { type: 'button', className: 'lien', textContent: 'Annuler ce virement' }), 'annul') : null;
     if (annuler) annuler.onclick = () => noter(null, annuler);
