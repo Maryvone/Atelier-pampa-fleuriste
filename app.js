@@ -257,7 +257,7 @@ function fiche(a, partie, mot = '') {
   }
   return f;
 }
-let filtre = '', motSuivant = '';
+let filtre = '', motSuivant = '', histOuvert = false;
 function clients() {
   const q = $('chercher').value.trim().toLowerCase(), nb = (s) => D.abonnements.filter((a) => !s || a.statut === s).length;
   $('n-valider').textContent = nb('demande'); $('n-valider').hidden = !nb('demande');
@@ -274,13 +274,13 @@ function client(id, mot, info, partie = 'abo') {
   const a = id === 'nouveau' ? { formule: '3 mois' } : D.abonnements.find((x) => x.id === Number(id));
   if (!a) { $('fiche').replaceChildren(el('p', { textContent: "Ce client n'existe plus." })); return; }
   const lien = (href, texte) => el('a', { className: 'btn c p', href, textContent: texte });
-  const hist = el('div', { className: 'bloc' });
+  const hist = el('details', { className: 'groupe bloc', open: histOuvert, ontoggle: () => { histOuvert = hist.open; } }, el('summary', { textContent: 'Historique' }));
   $('fiche').replaceChildren(...[el('h2', { textContent: a.id ? complet(a) : 'Nouveau client' }),
     ...(a.id ? [el('div', { className: 'infos' }, el('span', { className: 'st ' + a.statut, textContent: STATUT[a.statut] }), el('span', { textContent: `Référence ${a.numero}` }), el('span', { textContent: `${a.livres} bouquet${a.livres > 1 ? 's' : ''} livré${a.livres > 1 ? 's' : ''}` }), a.fin ? el('span', { textContent: 'Fin le ' + jour(a.fin, court) }) : null),
       el('div', { className: 'infos' }, a.tel ? lien('tel:' + a.tel.replace(/[^+\d]/g, ''), 'Appeler') : null, lien('mailto:' + a.email, 'Écrire'),
         Object.assign(lien('https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(`${a.adresse}, ${a.cp} ${a.ville}`), 'Itinéraire'), { target: '_blank', rel: 'noopener' })), resume(a), el('div', { className: 'bloc' }, el('h3', { textContent: 'Abonnement' }), fiche(a, 'abo', partie === 'abo' ? mot : '')), virement(a, historique), info ? el('p', { className: 'msg', style: 'margin-top:14px', textContent: info }) : null, hist, autres(a)] : []), a.id ? el('details', { className: 'groupe bloc', open: !!mot && partie === 'coord' }, el('summary', { textContent: 'Coordonnées' }), fiche(a, 'coord', partie === 'coord' ? mot : '')) : fiche(a, 'tout', mot), a.id ? zoneResilier(a) : ''].filter((x) => x));
-  function historique() { api('gestion/historique&id=' + a.id).then((l) => hist.replaceChildren(el('h3', { textContent: 'Historique' }), el('ol', { className: 'hist' }, ...l.map((e) => el('li', {}, el('time', { textContent: jour(e.jour, court), dateTime: e.jour }), el('span', { textContent: e.texte }))))))
-    .catch(() => hist.replaceChildren(el('p', { textContent: "L'historique n'a pas pu être chargé." }))); }
+  function historique() { api('gestion/historique&id=' + a.id).then((l) => hist.replaceChildren(el('summary', { textContent: `Historique (${l.length})` }), el('div', {}, el('ol', { className: 'hist' }, ...l.map((e) => el('li', {}, el('time', { textContent: jour(e.jour, court), dateTime: e.jour }), el('span', { textContent: e.texte })))))))
+    .catch(() => hist.replaceChildren(el('summary', { textContent: 'Historique' }), el('p', { style: 'padding-bottom:16px', textContent: "L'historique n'a pas pu être chargé." }))); }
   if (a.id) historique();
 }
 // Le virement se note d'un geste, sans ouvrir ni recharger la fiche en cours de modification.
