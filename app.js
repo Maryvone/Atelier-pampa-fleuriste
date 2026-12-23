@@ -286,25 +286,27 @@ function client(id, mot, info, partie = 'abo') {
 // Le virement se note d'un geste, sans ouvrir ni recharger la fiche en cours de modification.
 function virement(a, historique) {
   const z = el('div', { className: 'bloc' }), m = el('p', { className: 'msg' }); m.setAttribute('role', 'status');
-  const noter = async (le, b) => {
+  const noter = async (route, d, b) => {
     b.disabled = true;
     try {
-      a.virement_le = (await api('gestion/virement', { id: a.id, virement_le: le })).virement_le;
+      Object.assign(a, await api(route, d));
       $('fiche').querySelector('.resume').replaceWith(resume(a)); livraisons(); historique();
-      m.className = 'msg'; m.textContent = le ? 'Enregistré.' : 'Virement annulé.'; dessiner(); signaler(m);
+      m.className = 'msg'; m.textContent = route === 'gestion/virement' ? 'Enregistré.' : 'Virement annulé.'; dessiner(); signaler(m);
     } catch (x) { m.hidden = false; perdu(x, m); b.disabled = false; }
   };
   // « Annuler » est sur la ligne du virement qu'il concerne. La date ne se demande que s'il manque un virement ou qu'on en ajoute un.
   const dessiner = (ajout) => {
     const lien = (t, i, f) => { const b = el('button', { type: 'button', className: 'lien', textContent: t, onclick: () => f(b) }); return i ? picto(b, i) : b; };
+    const liste = a.virements.length ? el('ul', { style: 'list-style:none;margin:0;padding:0' }, ...a.virements.map((v) => el('li', { style: 'display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid var(--feuille)' },
+      el('strong', { textContent: '✓ ' + jour(v.date, court) }), lien('Annuler', 'annul', (b) => noter('gestion/virement-annuler', { id: v.id }, b))))) : el('strong', { textContent: 'Pas encore reçu' });
     let bas;
     if (a.virement_le && !ajout) bas = el('button', { type: 'button', className: 'btn c', style: 'justify-self:start', textContent: '+ Virement', onclick: () => { m.textContent = ''; dessiner(true); } });
     else {
       const d = champ('Date du virement', 'virement_le', D.aujourdhui, { type: 'date', required: true, max: D.aujourdhui }), ok = el('button', { className: 'btn', textContent: ajout ? 'Enregistrer' : 'Virement reçu' });
       bas = el('form', {}, d, el('div', { className: 'act', style: 'gap:12px 24px' }, ok, ajout ? lien('Fermer', '', () => dessiner()) : null));
-      bas.onsubmit = (e) => { e.preventDefault(); noter(d.querySelector('input').value, ok); };
+      bas.onsubmit = (e) => { e.preventDefault(); noter('gestion/virement', { id: a.id, virement_le: d.querySelector('input').value }, ok); };
     }
-    z.replaceChildren(el('h3', { textContent: 'Virement' }), el('div', { className: 'boite', style: 'display:grid;gap:18px' }, el('div', { className: 'act', style: 'justify-content:space-between;gap:4px 16px' }, el('strong', { textContent: a.virement_le ? '✓ Reçu le ' + jour(a.virement_le, court) : 'Pas encore reçu' }), a.virement_le ? lien('Annuler', 'annul', (b) => noter(null, b)) : null), bas, m));
+    z.replaceChildren(el('h3', { textContent: a.virements.length > 1 ? `Virements (${a.virements.length})` : 'Virement' }), el('div', { className: 'boite', style: 'display:grid;gap:18px' }, liste, bas, m));
     m.hidden = !m.textContent;
   };
   dessiner(); return z;

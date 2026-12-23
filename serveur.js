@@ -27,6 +27,14 @@ CREATE TABLE IF NOT EXISTS livraisons (
   abonnement_id int NOT NULL REFERENCES abonnements ON DELETE CASCADE,
   date date NOT NULL
 );
+CREATE TABLE IF NOT EXISTS virements (
+  id serial PRIMARY KEY,
+  abonnement_id int NOT NULL REFERENCES abonnements ON DELETE CASCADE,
+  date date NOT NULL
+);
+CREATE INDEX IF NOT EXISTS virements_abo ON virements (abonnement_id);
+INSERT INTO virements (abonnement_id, date) SELECT id, virement_le FROM abonnements a
+  WHERE virement_le IS NOT NULL AND NOT EXISTS (SELECT 1 FROM virements v WHERE v.abonnement_id=a.id);
 CREATE TABLE IF NOT EXISTS historique (
   id serial PRIMARY KEY,
   abonnement_id int NOT NULL REFERENCES abonnements ON DELETE CASCADE,
@@ -273,10 +281,14 @@ function ecarts(a, b) {
   const d = (x) => new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(x + 'T00:00:00Z')), t = [];
   if (a.statut !== b.statut) t.push({ demande: 'Remis en attente', actif: a.statut === 'resilie' ? 'Abonnement repris' : 'Abonnement validé', resilie: 'Abonnement résilié' }[b.statut]);
   if (a.formule !== b.formule) t.push(`Formule changée : ${a.formule} → ${b.formule}`);
-  if (a.virement_le !== b.virement_le) t.push(b.virement_le ? `Virement reçu le ${d(b.virement_le)}` : 'Virement remis en attente');
   if (a.prochain !== b.prochain && b.prochain) t.push(`Prochain envoi fixé au ${d(b.prochain)}`);
   if (['adresse', 'cp', 'ville'].some((k) => a[k] !== b[k])) t.push(`Nouvelle adresse : ${b.adresse}, ${b.cp} ${b.ville}`);
   return t;
+}
+// « virement_le » garde la date du dernier virement, relue dans la liste après chaque changement.
+async function virements(id) {
+  const [r] = await sql('UPDATE abonnements SET virement_le=(SELECT max(date) FROM virements WHERE abonnement_id=$1) WHERE id=$1 RETURNING virement_le', [id]);
+  return { virement_le: r.virement_le, virements: await sql('SELECT id, date FROM virements WHERE abonnement_id=$1 ORDER BY date DESC, id DESC', [id]) };
 }
 async function resilier(a, par) {
   const [r] = await sql(`UPDATE abonnements SET statut='resilie', fin=$2, prochain=NULL WHERE id=$1 AND statut<>'resilie' RETURNING *`, [a.id, aujourdhui()]);
@@ -378,7 +390,8 @@ const R = {
 
   /* ---- gestion ---- */
   'GET gestion/tout': async () => ({
-    abonnements: await sql(`SELECT a.*, (SELECT count(*)::int FROM livraisons l WHERE l.abonnement_id=a.id) livres FROM abonnements a
+    abonnements: await sql(`SELECT a.*, (SELECT count(*)::int FROM livraisons l WHERE l.abonnement_id=a.id) livres,
+      (SELECT coalesce(json_agg(json_build_object('id', v.id, 'date', v.date) ORDER BY v.date DESC, v.id DESC), '[]') FROM virements v WHERE v.abonnement_id=a.id) virements FROM abonnements a
       ORDER BY (statut='demande') DESC, (statut='resilie'), prochain NULLS LAST, nom`),
     resiliations: await sql('SELECT * FROM resiliations WHERE NOT traitee ORDER BY id DESC'),
     aujourdhui: aujourdhui(), emails: emailPret(), insta: !!process.env.INSTAGRAM_TOKEN,
@@ -404,11 +417,17 @@ const R = {
   },
   'POST gestion/virement': async ({ b }) => {
     const id = Number(b.id) || 0, le = date(b.virement_le, 'virement');
-    const [avant] = await sql('SELECT * FROM abonnements WHERE id=$1', [id]);
-    if (!avant) throw new Refus(404, 'Client introuvable.');
-    const [r] = await sql('UPDATE abonnements SET virement_le=$2 WHERE id=$1 RETURNING *', [id, le]);
-    await noter(id, ...ecarts(avant, r));
-    return { virement_le: r.virement_le };
+    if (!le) throw new Refus(400, 'Il manque : la date du virement.');
+    if (!(await sql('SELECT 1 FROM abonnements WHERE id=$1', [id])).length) throw new Refus(404, 'Client introuvable.');
+    await sql('INSERT INTO virements (abonnement_id,date) VALUES ($1,$2)', [id, le]);
+    await noter(id, `Virement reçu le ${enClair(le)}`);
+    return virements(id);
+  },
+  'POST gestion/virement-annuler': async ({ b }) => {
+    const [v] = await sql('DELETE FROM virements WHERE id=$1 RETURNING *', [Number(b.id) || 0]);
+    if (!v) throw new Refus(409, 'Ce virement est déjà annulé.');
+    await noter(v.abonnement_id, `Virement du ${enClair(v.date)} annulé`);
+    return virements(v.abonnement_id);
   },
   'GET gestion/historique': async ({ req }) => {
     const id = Number(new URL(req.url).searchParams.get('id')) || 0;
