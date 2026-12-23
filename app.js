@@ -294,17 +294,17 @@ function virement(a, historique) {
       m.className = 'msg'; m.textContent = le ? 'Enregistré.' : 'Virement annulé.'; dessiner(); signaler(m);
     } catch (x) { m.hidden = false; perdu(x, m); b.disabled = false; }
   };
-  // Reçu : une ligne et deux boutons. La date ne se demande que s'il manque un virement ou qu'on en ajoute un.
+  // « Annuler » est sur la ligne du virement qu'il concerne. La date ne se demande que s'il manque un virement ou qu'on en ajoute un.
   const dessiner = (ajout) => {
     const lien = (t, i, f) => { const b = el('button', { type: 'button', className: 'lien', textContent: t, onclick: () => f(b) }); return i ? picto(b, i) : b; };
     let bas;
-    if (a.virement_le && !ajout) bas = el('div', { className: 'act', style: 'gap:12px 24px' }, el('button', { type: 'button', className: 'btn c', textContent: '+ Virement', onclick: () => { m.textContent = ''; dessiner(true); } }), lien('Annuler', 'annul', (b) => noter(null, b)));
+    if (a.virement_le && !ajout) bas = el('button', { type: 'button', className: 'btn c', style: 'justify-self:start', textContent: '+ Virement', onclick: () => { m.textContent = ''; dessiner(true); } });
     else {
       const d = champ('Date du virement', 'virement_le', D.aujourdhui, { type: 'date', required: true, max: D.aujourdhui }), ok = el('button', { className: 'btn', textContent: ajout ? 'Enregistrer' : 'Virement reçu' });
       bas = el('form', {}, d, el('div', { className: 'act', style: 'gap:12px 24px' }, ok, ajout ? lien('Fermer', '', () => dessiner()) : null));
       bas.onsubmit = (e) => { e.preventDefault(); noter(d.querySelector('input').value, ok); };
     }
-    z.replaceChildren(el('h3', { textContent: 'Virement' }), el('div', { className: 'boite', style: 'display:grid;gap:18px' }, el('p', { style: 'font-weight:700', textContent: a.virement_le ? '✓ Reçu le ' + jour(a.virement_le) : 'Pas encore reçu' }), bas, m));
+    z.replaceChildren(el('h3', { textContent: 'Virement' }), el('div', { className: 'boite', style: 'display:grid;gap:18px' }, el('div', { className: 'act', style: 'justify-content:space-between;gap:4px 16px' }, el('strong', { textContent: a.virement_le ? '✓ Reçu le ' + jour(a.virement_le, court) : 'Pas encore reçu' }), a.virement_le ? lien('Annuler', 'annul', (b) => noter(null, b)) : null), bas, m));
     m.hidden = !m.textContent;
   };
   dessiner(); return z;
