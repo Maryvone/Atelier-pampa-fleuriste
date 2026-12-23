@@ -22,7 +22,7 @@
       "headers": [
         {
           "key": "Content-Security-Policy",
-          "value": "default-src 'self'; font-src data:; img-src 'self' data: blob: https://atelier-pampa-fleuriste.fr https://*.cdninstagram.com https://*.fbcdn.net; style-src 'self' 'unsafe-inline'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+          "value": "default-src 'self'; font-src data:; img-src 'self' data: blob: https://*.cdninstagram.com https://*.fbcdn.net; style-src 'self' 'unsafe-inline'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
         },
         {
           "key": "Referrer-Policy",

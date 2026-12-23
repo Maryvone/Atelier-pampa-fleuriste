@@ -42,10 +42,12 @@ const choisir = () => {
 };
 for (const e of document.querySelectorAll('[name=formule]')) e.onchange = choisir;
 choisir();
+$('ouvrir').onclick = () => setTimeout(() => $('f-demande').elements.nom.focus({ preventScroll: true }), 50);
 formulaire($('f-demande'), $('m-demande'), async (d) => {
   const r = await api('demande', d);
+  $('merci-texte').textContent = `${r.numero ? `Votre référence : ${r.numero}. ` : ''}Laurianne vous répond par e-mail avec son RIB.`;
+  $('ouvrir').hidden = true; $('f-demande').hidden = true; $('merci').hidden = false; $('merci').focus();
   $('f-demande').reset(); choisir();
-  return `Demande envoyée, merci ! ${r.numero ? `Votre référence : ${r.numero}. ` : ''}Laurianne vous répond avec son RIB.`;
 });
 
 try {
