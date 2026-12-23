@@ -148,7 +148,7 @@ try {
 gestion: async () => {
 
 let D, S, D0 = {};
-const TEXTES = [['accroche', "Phrase d'accueil"], ['moi_titre', 'Titre de présentation'], ['moi', 'Présentation', 1], ['abo_titre', 'Titre du bouquet'], ['abo', 'Description du bouquet', 1],
+const TEXTES = [['titre', 'Grand titre'], ['accroche', "Phrase d'accueil"], ['moi_titre', 'Titre de présentation'], ['moi', 'Présentation', 1], ['abo_titre', 'Titre du bouquet'], ['abo', 'Description du bouquet', 1],
   ['prix', 'Prix du bouquet'], ['livr_zone', 'Livraison : zone'], ['livr_prix', 'Livraison : frais'], ['livr_date', 'Livraison : date', 1], ['livr_absent', 'Livraison : en cas d\'absence', 1], ['f1', 'Petit mot pour 3 mois'], ['f2', 'Petit mot pour 6 mois'], ['f3', 'Petit mot pour 12 mois'],
   ['legal', 'Mentions : statut, SIRET, TVA', 1], ['directrice', 'Mentions : directrice de la publication'], ['hebergeur', 'Mentions : hébergeur', 1], ['mediateur', 'Mentions : médiateur', 1], ['donnees', 'Mentions : données personnelles', 1], ['conditions', 'Mentions : conditions des abonnements', 1]];
 const PHOTOS = [['logo', 'Remplacer le logo'], ['atelier', "Laurianne à l'atelier"], ...[1, 2, 3, 4, 5].map((i) => ['photo' + i, 'Photo ' + i])];
