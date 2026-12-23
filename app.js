@@ -43,9 +43,14 @@ formulaire($('f-demande'), $('m-demande'), async (d) => {
 });
 
 try {
-  const { contenu, photos, insta } = await api('site');
+  const { contenu, photos, insta, logoAncien } = await api('site');
   for (const e of document.querySelectorAll('[data-t]')) if (contenu[e.dataset.t]) e.textContent = contenu[e.dataset.t];
-  if (photos.logo) $('marque').replaceChildren(el('img', { src: photo('logo', photos.logo), alt: 'Atelier Pampa' }));
+  const logo = photos.logo ? photo('logo', photos.logo) : logoAncien;
+  if (logo) { // le nom écrit reste affiché si l'image ne se charge pas
+    const i = el('img', { alt: 'Atelier Pampa' });
+    i.onload = () => $('marque').replaceChildren(i);
+    i.src = logo;
+  }
   if (photos.atelier) $('atelier').replaceChildren(el('img', { src: photo('atelier', photos.atelier), alt: "Laurianne à l'atelier" }));
 
   const n = new Date(), auj = [n.getFullYear(), n.getMonth() + 1, n.getDate()].map((x) => String(x).padStart(2, '0')).join('-');

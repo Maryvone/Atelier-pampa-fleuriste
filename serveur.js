@@ -204,11 +204,32 @@ const confirmation = (nom, numero, fin) => `Bonjour ${nom},\n\nVotre demande de 
   ? `Date de fin : ${enClair(fin)}\nLa résiliation est gratuite.\n\nSi vous avez déjà réglé un bouquet à venir, je vous contacte pour vous le livrer ou vous le rembourser.`
   : "Je n'ai pas retrouvé cet abonnement automatiquement : je vérifie et je vous confirme la date de fin par e-mail."}${signature}`;
 
+/* Logo : copié une seule fois depuis l'ancien site, puis gardé dans la base. */
+const LOGO = process.env.LOGO_ORIGINE || 'https://atelier-pampa-fleuriste.fr/template/images/logo-pampa-horizontal-aquarelle.png';
+async function importerLogo() {
+  const etat = await lire('logo_import');
+  if (etat?.valeur.ok) return true;
+  if (etat && Date.now() - etat.maj < 6e5) return false; // un essai toutes les 10 minutes au plus
+  let ok = (await sql("SELECT 1 FROM photos WHERE cle='logo'")).length > 0;
+  if (!ok) try {
+    const r = await fetch(LOGO, { signal: AbortSignal.timeout(5000), headers: { 'user-agent': 'Mozilla/5.0 (site Atelier Pampa)' } });
+    const d = Buffer.from(await r.arrayBuffer());
+    const png = d.subarray(0, 8).toString('hex') === '89504e470d0a1a0a';
+    if (r.ok && png && d.length < 2.5e6) {
+      await sql("INSERT INTO photos (cle,type,donnees) VALUES ('logo','image/png',$1) ON CONFLICT (cle) DO NOTHING", [d]);
+      ok = true;
+    }
+  } catch (e) { console.error('Logo non récupéré :', e.name); }
+  await ecrire('logo_import', { ok });
+  return ok;
+}
+
 const R = {
   /* ---- public ---- */
   'GET site': async () => {
+    const logo = await importerLogo();
     const [c, photos, insta] = await Promise.all([lire('contenu'), sql('SELECT cle, extract(epoch FROM maj)::bigint::text v FROM photos'), instagram()]);
-    return { contenu: c?.valeur || {}, photos: Object.fromEntries(photos.map((p) => [p.cle, p.v])), insta };
+    return { contenu: c?.valeur || {}, photos: Object.fromEntries(photos.map((p) => [p.cle, p.v])), insta, logoAncien: logo ? '' : LOGO };
   },
   'POST demande': async ({ req, b }) => {
     if (b.site_web) return { ok: true }; // champ piège à robots
