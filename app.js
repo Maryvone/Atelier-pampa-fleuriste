@@ -17,6 +17,12 @@ async function api(r, donnees, methode) {
   return d;
 }
 const champs = (f) => Object.fromEntries(new FormData(f));
+// Ajoute un picto devant le texte d'un bouton.
+const picto = (b, i) => {
+  const N = 'http://www.w3.org/2000/svg', s = document.createElementNS(N, 'svg'), u = document.createElementNS(N, 'use');
+  s.setAttribute('class', 'ic'); s.setAttribute('aria-hidden', 'true'); u.setAttribute('href', '#i-' + i); s.append(u);
+  b.classList.add('picto'); b.prepend(s); return b;
+};
 const complet = (a) => [a.prenom, a.nom].filter(Boolean).join(' ');
 const jour = (d, o = { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) => new Date(d + 'T12:00:00').toLocaleDateString('fr-FR', o);
 const photo = (cle, v) => `/api?r=photo&cle=${cle}&v=${encodeURIComponent(v)}`;
@@ -236,8 +242,8 @@ function fiche(a, mot = '') {
     if (a.id) { client(r.id, r.prevenu ? 'Enregistré, le client est prévenu par e-mail.' : 'Enregistré.'); signaler($('fiche').querySelector('.msg')); } else { motSuivant = 'Client ajouté.'; location.replace('#client-' + r.id); }
   });
   if (a.id) {
-    const s = el('button', { type: 'button', className: 'lien', textContent: 'Supprimer définitivement' });
-    s.onclick = () => { const oui = el('button', { type: 'button', className: 'btn r p', textContent: `Oui, effacer ${complet(a)}` });
+    const s = picto(el('button', { type: 'button', className: 'lien', textContent: 'Supprimer définitivement' }), 'suppr');
+    s.onclick = () => { const oui = picto(el('button', { type: 'button', className: 'btn r p', textContent: `Oui, effacer ${complet(a)}` }), 'suppr');
       oui.onclick = async () => { oui.disabled = true; try { await api('gestion/supprimer', { id: a.id }); await rafraichir(); location.replace('#clients'); } catch (x) { perdu(x, m); oui.disabled = false; } }; s.replaceWith(oui); };
     act.append(s);
   }
@@ -284,7 +290,7 @@ function virement(a, historique) {
     const d = champ('Virement reçu le', 'virement_le', D.aujourdhui, { type: 'date', required: true, max: D.aujourdhui });
     const f = el('form', { className: 'act', style: 'display:flex;align-items:flex-end' }, d, el('button', { className: 'btn', textContent: a.virement_le ? 'Noter un nouveau virement' : 'Virement reçu' }));
     f.onsubmit = (e) => { e.preventDefault(); noter(d.querySelector('input').value, f.querySelector('button')); };
-    const annuler = a.virement_le ? el('button', { type: 'button', className: 'lien', textContent: 'Annuler ce virement', style: 'min-height:44px' }) : null;
+    const annuler = a.virement_le ? picto(el('button', { type: 'button', className: 'lien', textContent: 'Annuler ce virement' }), 'annul') : null;
     if (annuler) annuler.onclick = () => noter(null, annuler);
     z.replaceChildren(...[el('h3', { textContent: 'Virement' }), el('p', { textContent: a.virement_le ? 'Dernier virement reçu le ' + jour(a.virement_le) + '.' : 'Pas encore reçu.', style: 'margin-bottom:12px' }), f, annuler, m].filter(Boolean));
   };
@@ -302,7 +308,7 @@ function zoneResilier(a) {
   const debut = () => act.replaceChildren(el('button', { className: 'btn c', textContent: 'Résilier pour ce client', onclick: () => {
     const oui = el('button', { className: 'btn r', textContent: `Oui, résilier ${complet(a)}` });
     oui.onclick = async () => { oui.disabled = true; try { const r = await api('gestion/resilier', { id: a.id }); await rafraichir(); client(a.id, '', r.prevenu ? 'Résilié, le client est prévenu par e-mail.' : 'Résilié. Pensez à prévenir le client : aucun e-mail n\'est parti.'); scrollTo({ top: 0 }); } catch (x) { perdu(x, m); oui.disabled = false; } };
-    act.replaceChildren(oui, el('button', { className: 'btn c', textContent: 'Annuler', onclick: debut }));
+    act.replaceChildren(oui, picto(el('button', { className: 'btn c', textContent: 'Annuler', onclick: debut }), 'annul'));
   } }));
   debut(); z.append(el('h3', { textContent: 'Résilier' }), el('p', { textContent: 'La prochaine livraison est annulée et une confirmation part au client par e-mail.', style: 'margin-bottom:12px' }), act, m); return z;
 }
@@ -365,7 +371,7 @@ function tuiles(anime) {
 }
 
 const marche = (m = {}) => { const r = el('div', { className: 'mc' }, champ('Lieu', 'lieu', m.lieu, { required: true }), champ('Date (vide si régulier)', 'date', m.date, { type: 'date' }), champ('Horaires ou jour habituel', 'horaires', m.horaires, { placeholder: 'Samedi, 9 h à 13 h' }),
-  el('button', { type: 'button', className: 'btn c', textContent: 'Retirer', onclick: () => r.remove() })); return r; };
+  picto(el('button', { type: 'button', className: 'btn c', textContent: 'Retirer', onclick: () => r.remove() }), 'suppr')); return r; };
 const enregistrer = async (plus) => { const c = { ...S.contenu, ...plus }; try { await api('gestion/contenu', c); } catch (x) { if (x.statut === 401) location.reload(); throw x; } S.contenu = c; return 'Enregistré, le site est à jour.'; };
 
 async function reduire(f, max) {
@@ -379,7 +385,7 @@ function photos() {
     const inp = el('input', { type: 'file', accept: 'image/*' }), v = S.photos[cle];
     const envoi = async (image) => { $('m-photos').textContent = ''; try { await api('gestion/photo', { cle, image }); S.photos = (await api('site')).photos; photos(); } catch (x) { perdu(x, $('m-photos')); } };
     inp.onchange = async () => { try { await envoi(await reduire(inp.files[0], cle === 'logo' ? 900 : 1400)); } catch (x) { $('m-photos').textContent = x.message; } };
-    return el('div', { className: 'boite ph' }, v ? el('img', { src: photo(cle, v), alt: '' }) : null, el('label', {}, nom, inp), v ? el('button', { className: 'lien', textContent: 'Retirer', onclick: () => envoi(null) }) : null);
+    return el('div', { className: 'boite ph' }, v ? el('img', { src: photo(cle, v), alt: '' }) : null, el('label', {}, nom, inp), v ? picto(el('button', { className: 'lien', textContent: 'Retirer', onclick: () => envoi(null) }), 'suppr') : null);
   })]));
 }
 let pretTextes = false;
