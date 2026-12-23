@@ -35,10 +35,16 @@ const PAGES = {
 /* ======== accueil ======== */
 accueil: async () => {
 
-for (const a of document.querySelectorAll('[data-formule]')) a.onclick = () => { $('formule').value = a.dataset.formule; };
+const choisir = () => {
+  const f = document.querySelector('[name=formule]:checked').value;
+  $('choix').textContent = f;
+  for (const e of document.querySelectorAll('[data-mot]')) e.hidden = e.dataset.mot !== f;
+};
+for (const e of document.querySelectorAll('[name=formule]')) e.onchange = choisir;
+choisir();
 formulaire($('f-demande'), $('m-demande'), async (d) => {
   const r = await api('demande', d);
-  $('f-demande').reset();
+  $('f-demande').reset(); choisir();
   return `Demande envoyée, merci ! ${r.numero ? `Votre référence : ${r.numero}. ` : ''}Laurianne vous répond avec son RIB.`;
 });
 
@@ -147,8 +153,8 @@ try {
 gestion: async () => {
 
 let D, S, D0 = {};
-const TEXTES = [['accroche', "Phrase d'accueil"], ['moi_titre', 'Titre de présentation'], ['moi', 'Présentation', 1], ['abo_titre', 'Titre des abonnements'], ['abo', 'Description des abonnements', 1],
-  ['prix', 'Prix du bouquet'], ['f1', 'Bouquet 3 mois'], ['f2', 'Bouquet 6 mois'], ['f3', 'Bouquet 12 mois'],
+const TEXTES = [['accroche', "Phrase d'accueil"], ['moi_titre', 'Titre de présentation'], ['moi', 'Présentation', 1], ['abo_titre', 'Titre du bouquet'], ['abo', 'Description du bouquet', 1],
+  ['prix', 'Prix du bouquet'], ['f1', 'Petit mot pour 3 mois'], ['f2', 'Petit mot pour 6 mois'], ['f3', 'Petit mot pour 12 mois'],
   ['legal', 'Mentions : statut, SIRET, TVA', 1], ['directrice', 'Mentions : directrice de la publication'], ['hebergeur', 'Mentions : hébergeur', 1], ['mediateur', 'Mentions : médiateur', 1], ['donnees', 'Mentions : données personnelles', 1], ['conditions', 'Mentions : conditions des abonnements', 1]];
 const PHOTOS = [['logo', 'Logo'], ['atelier', "Laurianne à l'atelier"], ...[1, 2, 3, 4, 5].map((i) => ['photo' + i, 'Photo ' + i])];
 const court = { day: 'numeric', month: 'short', year: 'numeric' };

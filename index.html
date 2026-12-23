@@ -61,9 +61,15 @@ html[data-page] #p-accueil{display:none}
 .duo{display:flex;flex-wrap:wrap;align-items:center;gap:48px 72px;padding-block:100px}.duo>*{flex:1 1 400px}
 .duo svg{color:#fff}.duo img,.duo svg{width:100%;aspect-ratio:1;object-fit:cover}
 .abo{background:var(--pale);padding-block:92px}
-.cartes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:36px 28px;margin-top:40px}
-.cartes svg{display:block;width:100%;color:#fff}.cartes article{display:grid;justify-items:start;gap:6px;align-content:start}.cartes h3{font-size:36px;margin-top:14px}
-.prix{font-size:21px}.cartes .btn{margin-top:8px}
+.bouquet{display:flex;flex-wrap:wrap;align-items:center;gap:40px 72px}.bouquet>*{flex:1 1 400px}
+.bouquet svg{display:block;width:100%;background:var(--vert)}
+.bouquet .lead{margin:14px 0 22px}.prix{font-size:19px}.prix b{font:400 46px/1 Bellefair,serif;margin-right:8px}
+.tags{border:0;margin:26px 0 12px;padding:0;display:flex;flex-wrap:wrap;gap:12px}.tags legend{font-weight:700;padding:0;margin-bottom:10px}
+.tags label{position:relative}.tags input{position:absolute;inset:0;width:100%;height:100%;min-height:0;margin:0;opacity:0;cursor:pointer}
+.tags span{display:flex;align-items:center;min-height:50px;padding:0 24px;border:2px solid var(--vert);border-radius:50px;background:#fff;font-weight:700;font-size:18px}
+.tags input:checked+span{background:var(--corail)}.tags input:focus-visible+span{outline:3px solid var(--rouge);outline-offset:3px}
+@media(max-width:480px){.tags{gap:8px}.tags span{padding:0 15px;font-size:16px}}
+.mot{min-height:1.6em;margin-bottom:22px}.choix{font-size:19px;background:var(--pale);padding:12px 16px}.choix a{margin-left:10px}
 .vir{background:#fff;padding:clamp(22px,4vw,44px);margin-top:56px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:32px 56px}
 .vir form{display:grid;gap:16px}.vir ol{padding-left:1.2em;margin:18px 0 0;display:grid;gap:10px}
 .mar{background:var(--corail);padding-block:84px}.mar ul{list-style:none;padding:0;margin:36px 0 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:32px}
@@ -106,30 +112,32 @@ Je suis Laurianne. Mon atelier est à Passay, au bord du lac de Grand-Lieu, et j
 </section>
 
 <section class="abo" id="abonnements"><div class="in">
-<h2 data-t="abo_titre">Trois façons de s'abonner</h2>
-<p class="lead" style="margin-top:12px" data-t="abo">Un bouquet de 20 à 25 cm de diamètre, en fleurs locales et de saison, livré dans un rayon de 15 km autour de La Chevrolière.</p>
-<div class="cartes">
-<article><svg viewBox="0 0 360 420" style="background:#2c4632" aria-hidden="true"><use color="#ff9e8f" href="#ccos" transform="translate(190 450) rotate(4) scale(.98)"></use></svg>
-<h3>Bouquet 3 mois</h3><strong>Sans engagement</strong><p data-t="f1">Pour découvrir, ou pour offrir.</p><b class="prix" data-t="prix">24,90 €</b>
-<a class="btn" href="#demande" data-formule="3 mois">Choisir ce bouquet</a></article>
-<article><svg viewBox="0 0 360 420" style="background:#4a6b4c" aria-hidden="true"><use color="#f8d45c" href="#cunaire" transform="translate(130 450) rotate(-5) scale(.92)"></use><use href="#ccos" transform="translate(240 450) rotate(8) scale(.82)"></use></svg>
-<h3>Bouquet 6 mois</h3><strong>Sans engagement</strong><p data-t="f2">Deux saisons de fleurs à la maison.</p><b class="prix" data-t="prix">24,90 €</b>
-<a class="btn" href="#demande" data-formule="6 mois">Choisir ce bouquet</a></article>
-<article><svg viewBox="0 0 360 420" style="background:#2c4632" aria-hidden="true"><use href="#cpampa" transform="translate(180 460) scale(.7)"></use><use href="#cfoug" transform="translate(100 450) rotate(-14) scale(.78)"></use><use color="#ff9e8f" href="#ccos" transform="translate(270 460) rotate(9) scale(.78)"></use></svg>
-<h3>Bouquet 12 mois</h3><strong>Sans engagement</strong><p data-t="f3">Toute l'année, du frais au séché.</p><b class="prix" data-t="prix">24,90 €</b>
-<a class="btn" href="#demande" data-formule="12 mois">Choisir ce bouquet</a></article>
+<div class="bouquet">
+<svg viewBox="0 0 520 520" aria-hidden="true"><use href="#cfoug" color="#b3c8a2" transform="translate(190 590) rotate(-22) scale(1.05)"/><use href="#cfoug" color="#b3c8a2" transform="translate(340 600) rotate(20) scale(1.05)"/><use href="#cpampa" color="#fff" transform="translate(225 620) rotate(-9) scale(.92)"/><use href="#cpampa" color="#fff" transform="translate(300 620) rotate(8) scale(.96)"/><use href="#cunaire" color="#f8d45c" transform="translate(170 610) rotate(-15) scale(1)"/><use href="#ccos" color="#ff9e8f" transform="translate(268 620) rotate(-3) scale(1.05)"/><use href="#ccos" color="#fff" transform="translate(330 620) rotate(17) scale(.88)"/><use href="#ccos" color="#ff9e8f" transform="translate(190 620) rotate(-19) scale(.72)"/></svg>
+<div>
+<h2 data-t="abo_titre">Le bouquet de saison</h2>
+<p class="lead" data-t="abo">Un bouquet de 20 à 25 cm de diamètre, en fleurs locales et de saison, livré dans un rayon de 15 km autour de La Chevrolière.</p>
+<p class="prix"><b data-t="prix">24,90 €</b> <span>sans engagement</span></p>
+<fieldset class="tags"><legend>Mon abonnement</legend>
+<label><input type="radio" name="formule" value="3 mois" form="f-demande" checked><span>3 mois</span></label>
+<label><input type="radio" name="formule" value="6 mois" form="f-demande"><span>6 mois</span></label>
+<label><input type="radio" name="formule" value="12 mois" form="f-demande"><span>12 mois</span></label>
+</fieldset>
+<p class="mot" aria-live="polite"><span data-mot="3 mois" data-t="f1">Pour découvrir, ou pour offrir.</span><span data-mot="6 mois" data-t="f2" hidden>Deux saisons de fleurs à la maison.</span><span data-mot="12 mois" data-t="f3" hidden>Toute l'année, du frais au séché.</span></p>
+<a class="btn" href="#demande">Je m'abonne</a>
+</div>
 </div>
 <div class="vir" id="demande">
 <div><h3>Demander un abonnement</h3>
 <ol><li>Vous envoyez votre demande.</li><li>Je vous réponds avec mon RIB et la référence à indiquer.</li><li>Dès le virement reçu, je vous donne la date du premier bouquet.</li></ol>
 <p style="margin-top:18px">Vous pouvez changer d'adresse ou de formule, ou résilier, depuis votre compte.</p></div>
 <form id="f-demande">
-<label>Formule<select id="formule" name="formule"><option>3 mois</option><option>6 mois</option><option>12 mois</option></select></label>
+<p class="choix">Bouquet de saison, <b id="choix">3 mois</b> <a href="#abonnements">Changer</a></p>
 <label>Nom et prénom<input name="nom" autocomplete="name" required maxlength="120"></label>
 <label>E-mail<input name="email" type="email" autocomplete="email" required maxlength="200"></label>
 <label>Téléphone (facultatif)<input name="tel" type="tel" autocomplete="tel" maxlength="30"></label>
 <label>Adresse de livraison<input name="adresse" autocomplete="street-address" required maxlength="200"></label>
-<div class="g" style="grid-template-columns:minmax(0,1fr) minmax(0,2fr)"><label>Code postal<input name="cp" inputmode="numeric" autocomplete="postal-code" pattern="[0-9]{5}" required></label><label>Ville<input name="ville" autocomplete="address-level2" required maxlength="100"></label></div>
+<div class="g" style="grid-template-columns:minmax(0,1fr) minmax(0,1.5fr)"><label>Code postal<input name="cp" inputmode="numeric" autocomplete="postal-code" pattern="[0-9]{5}" required></label><label>Ville<input name="ville" autocomplete="address-level2" required maxlength="100"></label></div>
 <label>Un mot pour Laurianne (facultatif)<textarea name="consigne" rows="2" maxlength="300"></textarea></label>
 <label class="piege" aria-hidden="true">Ne pas remplir<input name="site_web" tabindex="-1" autocomplete="off"></label>
 <p style="font-size:15px">Vos coordonnées servent à gérer votre abonnement. <a href="/mentions#donnees">En savoir plus</a></p>
