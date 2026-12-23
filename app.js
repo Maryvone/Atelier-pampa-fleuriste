@@ -52,7 +52,7 @@ try {
   const { contenu, photos, insta } = await api('site');
   for (const e of document.querySelectorAll('[data-t]')) if (contenu[e.dataset.t]) e.textContent = contenu[e.dataset.t];
   if (photos.logo) for (const e of document.querySelectorAll('.logo')) e.style.backgroundImage = `url("${photo('logo', photos.logo)}")`;
-  if (photos.atelier) $('atelier').replaceChildren(el('img', { src: photo('atelier', photos.atelier), alt: "Laurianne à l'atelier" }));
+  if (photos.atelier) { $('atelier').hidden = false; $('atelier').replaceChildren(el('img', { src: photo('atelier', photos.atelier), alt: "Laurianne à l'atelier" })); }
 
   const n = new Date(), auj = [n.getFullYear(), n.getMonth() + 1, n.getDate()].map((x) => String(x).padStart(2, '0')).join('-');
   const m = (contenu.marches || []).filter((x) => !x.date || x.date >= auj).sort((a, b) => (a.date || '').localeCompare(b.date || ''));
@@ -148,7 +148,7 @@ try {
 gestion: async () => {
 
 let D, S, D0 = {};
-const TEXTES = [['titre', 'Grand titre'], ['accroche', "Phrase d'accueil"], ['moi_titre', 'Titre de présentation'], ['moi', 'Présentation', 1], ['abo_titre', 'Titre du bouquet'], ['abo', 'Description du bouquet', 1],
+const TEXTES = [['accroche', "Phrase d'accueil"], ['moi_titre', 'Titre de présentation'], ['moi', 'Présentation', 1], ['abo_titre', 'Titre du bouquet'], ['abo', 'Description du bouquet', 1],
   ['prix', 'Prix du bouquet'], ['livr_zone', 'Livraison : zone'], ['livr_prix', 'Livraison : frais'], ['livr_date', 'Livraison : date', 1], ['livr_absent', 'Livraison : en cas d\'absence', 1], ['f1', 'Petit mot pour 3 mois'], ['f2', 'Petit mot pour 6 mois'], ['f3', 'Petit mot pour 12 mois'],
   ['legal', 'Mentions : statut, SIRET, TVA', 1], ['directrice', 'Mentions : directrice de la publication'], ['hebergeur', 'Mentions : hébergeur', 1], ['mediateur', 'Mentions : médiateur', 1], ['donnees', 'Mentions : données personnelles', 1], ['conditions', 'Mentions : conditions des abonnements', 1]];
 const PHOTOS = [['logo', 'Remplacer le logo'], ['atelier', "Laurianne à l'atelier"], ...[1, 2, 3, 4, 5].map((i) => ['photo' + i, 'Photo ' + i])];
