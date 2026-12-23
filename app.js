@@ -228,20 +228,28 @@ function livraisons() {
 
 const champ = (lib, name, value, p = {}) => el('label', {}, lib, el('input', { name, value: value ?? '', ...p }));
 const choix = (lib, name, v, o) => el('label', {}, lib, el('select', { name }, ...Object.entries(o).map(([k, t]) => el('option', { value: k, textContent: t, selected: k === String(v) }))));
-function fiche(a, mot = '') {
+// Deux formulaires par client : « coord » et « abo ». Un nouveau client remplit les deux à la fois.
+function fiche(a, partie, mot = '') {
   const m = el('p', { className: 'msg', textContent: mot }); m.setAttribute('role', 'status');
   const act = el('div', { className: 'act' }, el('button', { className: 'btn', textContent: a.id ? 'Enregistrer' : 'Ajouter' }));
-  const f = el('form', { className: 'boite' }, el('div', { className: 'g' }, champ('Prénom', 'prenom', a.prenom), champ('Nom', 'nom', a.nom, { required: true }), champ('E-mail', 'email', a.email, { type: 'email', required: true }), champ('Téléphone', 'tel', a.tel),
-    champ('Adresse', 'adresse', a.adresse, { required: true }), champ('Code postal', 'cp', a.cp, { required: true, pattern: '[0-9]{5}' }), champ('Ville', 'ville', a.ville, { required: true }), champ('Consigne', 'consigne', a.consigne),
-    choix('Formule', 'formule', a.formule, { '3 mois': '3 mois', '6 mois': '6 mois', '12 mois': '12 mois' }), a.id ? choix('Statut', 'statut', a.statut, a.statut === 'resilie' ? { resilie: 'Résilié', actif: 'Reprendre l\'abonnement' } : { demande: 'À valider', actif: 'Actif' }) : null,
-    champ('Prochain envoi', 'prochain', a.prochain, { type: 'date' })), act, m);
+  const f = el('form', { className: 'boite' }, el('div', { className: 'g' }, ...[...(partie === 'abo' ? [] : [champ('Prénom', 'prenom', a.prenom), champ('Nom', 'nom', a.nom, { required: true }), champ('E-mail', 'email', a.email, { type: 'email', required: true }), champ('Téléphone', 'tel', a.tel),
+    champ('Adresse', 'adresse', a.adresse, { required: true }), champ('Code postal', 'cp', a.cp, { required: true, pattern: '[0-9]{5}' }), champ('Ville', 'ville', a.ville, { required: true }), champ('Consigne', 'consigne', a.consigne)]),
+    ...(partie === 'coord' ? [] : [choix('Formule', 'formule', a.formule, { '3 mois': '3 mois', '6 mois': '6 mois', '12 mois': '12 mois' }), a.id ? choix('Statut', 'statut', a.statut, a.statut === 'resilie' ? { resilie: 'Résilié', actif: 'Reprendre l\'abonnement' } : { demande: 'À valider', actif: 'Actif' }) : null,
+    champ('Prochain envoi', 'prochain', a.prochain, { type: 'date' })])].filter(Boolean)), act, m);
+  f.dataset.partie = partie;
   formulaire(f, m, async (d) => {
     let r;
-    try { r = await api('gestion/abonnement', { ...d, id: a.id }, a.id ? 'PATCH' : 'POST'); } catch (x) { if (x.statut === 401) location.reload(); throw x; }
+    try { r = await api('gestion/abonnement', { ...a, ...d, id: a.id }, a.id ? 'PATCH' : 'POST'); } catch (x) { if (x.statut === 401) location.reload(); throw x; }
+    // Ce qui est commencé dans l'autre formulaire n'est pas perdu.
+    const encours = [...$('fiche').querySelectorAll('form[data-partie]')].filter((x) => x !== f).flatMap((x) => Object.entries(champs(x))).filter(([k, v]) => v !== String(a[k] ?? ''));
     D = await api('gestion/tout'); notes(); livraisons(); clients();
-    if (a.id) { client(r.id, r.prevenu ? 'Enregistré, le client est prévenu par e-mail.' : 'Enregistré.'); signaler($('fiche').querySelector('.msg')); } else { motSuivant = 'Client ajouté.'; location.replace('#client-' + r.id); }
+    if (a.id) {
+      client(r.id, r.prevenu ? 'Enregistré, le client est prévenu par e-mail.' : 'Enregistré.', '', partie);
+      for (const [k, v] of encours) { const i = $('fiche').querySelector(`form[data-partie] [name=${k}]`); i.value = v; const g = i.closest('details'); if (g) g.open = true; }
+      signaler($('fiche').querySelector(`form[data-partie=${partie}] .msg`));
+    } else { motSuivant = 'Client ajouté.'; location.replace('#client-' + r.id); }
   });
-  if (a.id) {
+  if (a.id && partie === 'coord') {
     const s = picto(el('button', { type: 'button', className: 'lien', textContent: 'Supprimer définitivement' }), 'suppr');
     s.onclick = () => { const oui = picto(el('button', { type: 'button', className: 'btn r p', textContent: `Oui, effacer ${complet(a)}` }), 'suppr');
       oui.onclick = async () => { oui.disabled = true; try { await api('gestion/supprimer', { id: a.id }); await rafraichir(); location.replace('#clients'); } catch (x) { perdu(x, m); oui.disabled = false; } }; s.replaceWith(oui); };
@@ -262,7 +270,7 @@ function clients() {
     el('span', { textContent: a.prochain ? 'Envoi le ' + jour(a.prochain, court) : 'Pas de date d\'envoi' }), el('span', { className: 'st ' + a.statut, textContent: STATUT[a.statut] }))));
   if (!l.length) $('l-clients').append(el('p', { textContent: q || filtre ? 'Aucun client ici.' : 'Pas encore de client. Les demandes faites sur le site arrivent ici.' }));
 }
-function client(id, mot, info) {
+function client(id, mot, info, partie = 'abo') {
   const a = id === 'nouveau' ? { formule: '3 mois' } : D.abonnements.find((x) => x.id === Number(id));
   if (!a) { $('fiche').replaceChildren(el('p', { textContent: "Ce client n'existe plus." })); return; }
   const lien = (href, texte) => el('a', { className: 'btn c p', href, textContent: texte });
@@ -270,7 +278,7 @@ function client(id, mot, info) {
   $('fiche').replaceChildren(...[el('h2', { textContent: a.id ? complet(a) : 'Nouveau client' }),
     ...(a.id ? [el('div', { className: 'infos' }, el('span', { className: 'st ' + a.statut, textContent: STATUT[a.statut] }), el('span', { textContent: `Référence ${a.numero}` }), el('span', { textContent: `${a.livres} bouquet${a.livres > 1 ? 's' : ''} livré${a.livres > 1 ? 's' : ''}` }), a.fin ? el('span', { textContent: 'Fin le ' + jour(a.fin, court) }) : null),
       el('div', { className: 'infos' }, a.tel ? lien('tel:' + a.tel.replace(/[^+\d]/g, ''), 'Appeler') : null, lien('mailto:' + a.email, 'Écrire'),
-        Object.assign(lien('https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(`${a.adresse}, ${a.cp} ${a.ville}`), 'Itinéraire'), { target: '_blank', rel: 'noopener' })), resume(a), virement(a, historique), info ? el('p', { className: 'msg', style: 'margin-top:14px', textContent: info }) : null, hist, autres(a)] : []), a.id ? el('details', { className: 'groupe bloc', open: !!mot || a.statut === 'demande' }, el('summary', { textContent: 'Modifier la fiche' }), fiche(a, mot)) : fiche(a, mot), a.id ? zoneResilier(a) : ''].filter((x) => x));
+        Object.assign(lien('https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(`${a.adresse}, ${a.cp} ${a.ville}`), 'Itinéraire'), { target: '_blank', rel: 'noopener' })), resume(a), el('div', { className: 'bloc' }, el('h3', { textContent: 'Abonnement' }), fiche(a, 'abo', partie === 'abo' ? mot : '')), virement(a, historique), info ? el('p', { className: 'msg', style: 'margin-top:14px', textContent: info }) : null, hist, autres(a)] : []), a.id ? el('details', { className: 'groupe bloc', open: !!mot && partie === 'coord' }, el('summary', { textContent: 'Coordonnées' }), fiche(a, 'coord', partie === 'coord' ? mot : '')) : fiche(a, 'tout', mot), a.id ? zoneResilier(a) : ''].filter((x) => x));
   function historique() { api('gestion/historique&id=' + a.id).then((l) => hist.replaceChildren(el('h3', { textContent: 'Historique' }), el('ol', { className: 'hist' }, ...l.map((e) => el('li', {}, el('time', { textContent: jour(e.jour, court), dateTime: e.jour }), el('span', { textContent: e.texte }))))))
     .catch(() => hist.replaceChildren(el('p', { textContent: "L'historique n'a pas pu être chargé." }))); }
   if (a.id) historique();
